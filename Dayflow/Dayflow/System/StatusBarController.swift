@@ -234,10 +234,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
   }
 
   @objc private func openDayflow() {
-    let showDockIcon = UserDefaults.standard.object(forKey: "showDockIcon") as? Bool ?? true
-    if showDockIcon {
-      NSApp.setActivationPolicy(.regular)
-    }
+    WindowActivationPolicy.apply(.windowInFront)
 
     NSApp.unhide(nil)
     MainWindowController.shared.showMainWindow()

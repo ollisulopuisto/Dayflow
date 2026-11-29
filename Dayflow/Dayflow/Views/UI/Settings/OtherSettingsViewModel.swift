@@ -15,7 +15,7 @@ final class OtherSettingsViewModel: ObservableObject {
     didSet {
       guard showDockIcon != oldValue else { return }
       UserDefaults.standard.set(showDockIcon, forKey: "showDockIcon")
-      NSApp.setActivationPolicy(showDockIcon ? .regular : .accessory)
+      WindowActivationPolicy.apply(.dockIconPreferenceChanged(show: showDockIcon))
     }
   }
   @Published var openWindowOnLaunch: Bool {

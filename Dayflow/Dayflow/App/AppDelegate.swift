@@ -252,6 +252,30 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
 
+    // Accessory (hidden Dock icon) apps never own the menu bar, so a window switcher
+    // raising the main window leaves Finder's menus in place. Promote while the main
+    // window is on screen; demote when the last one closes.
+    let promoteOnFocus: (Notification) -> Void = { _ in
+      MainActor.assumeIsolated { WindowActivationPolicy.apply(.windowInFront) }
+    }
+    NotificationCenter.default.addObserver(
+      forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main,
+      using: promoteOnFocus)
+    NotificationCenter.default.addObserver(
+      forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { _ in
+      MainActor.assumeIsolated { WindowActivationPolicy.apply(.appActivated) }
+    }
+    NotificationCenter.default.addObserver(
+      forName: NSWindow.willCloseNotification, object: nil, queue: .main
+    ) { note in
+      guard (note.object as? NSWindow)?.canBecomeMain == true else { return }
+      // The window is still on screen during willClose; check after it is gone.
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated { WindowActivationPolicy.apply(.mainWindowClosed) }
+      }
+    }
+
     // Observe recording state
     analyticsSub = AppState.shared.$isRecording
       .removeDuplicates()
@@ -308,6 +332,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     if !flag {
       MainWindowController.shared.showMainWindow()
     }
+    WindowActivationPolicy.apply(.windowInFront)
     NSApp.activate(ignoringOtherApps: true)
     return false
   }
