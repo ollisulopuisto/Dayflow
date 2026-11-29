@@ -71,10 +71,7 @@ final class DailyBriefMenuBarNotice {
     properties["target"] = target
     AnalyticsService.shared.capture("daily_brief_menu_bar_notice", properties)
 
-    let showDockIcon = UserDefaults.standard.object(forKey: "showDockIcon") as? Bool ?? true
-    if showDockIcon {
-      NSApp.setActivationPolicy(.regular)
-    }
+    WindowActivationPolicy.apply(.windowInFront)
     NSApp.unhide(nil)
     MainWindowController.shared.showMainWindow()
     NSApp.activate(ignoringOtherApps: true)

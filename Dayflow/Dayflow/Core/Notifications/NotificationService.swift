@@ -457,10 +457,7 @@ final class NotificationService: NSObject, ObservableObject {
   }
 
   private func activateAppForNotificationTap() {
-    let showDockIcon = UserDefaults.standard.object(forKey: "showDockIcon") as? Bool ?? true
-    if showDockIcon && NSApp.activationPolicy() == .accessory {
-      NSApp.setActivationPolicy(.regular)
-    }
+    WindowActivationPolicy.apply(.windowInFront)
 
     NSApp.unhide(nil)
     MainWindowController.shared.showMainWindow()

@@ -541,6 +541,7 @@ final class MainWindowController {
       return
     }
 
+    WindowActivationPolicy.apply(.windowInFront)
     openWindowAction(id: "main")
   }
 

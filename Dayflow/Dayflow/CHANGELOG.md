@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- With the Dock icon hidden (menu-bar mode), focusing the main window from a window switcher left Finder's menus in the menu bar because accessory apps never own it. Dayflow now runs as a regular app while the main window is on screen and returns to accessory mode when the last window closes, so the Dayflow menu and shortcuts are reachable whenever the window is in front.
+
 ## [2.9.9] - 2026-11-25
 
 ### Changed
