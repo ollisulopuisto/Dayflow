@@ -21,12 +21,11 @@ struct DailyBriefPageView: View {
         ScrollViewReader { proxy in
           ScrollView(.vertical) {
             VStack(spacing: 0) {
-              // In the reading-first half of the test, "Take these off your plate" travels
-              // down with the cards it introduces instead of staying in the header.
-              // The header then holds only the date, so it's shorter too.
+              // In the reading-first half of the test (or extras-only providers without Docket),
+              // the header holds only the date so the reading sections start right underneath.
               DocketDaybreakHeader(
                 date: pageDate, showsIntro: hasDocket && !store.showsReadingFirst,
-                isCompact: store.showsReadingFirst
+                isCompact: store.showsReadingFirst || (!hasDocket && !store.includesDocket)
               )
               .id("top")
 
@@ -148,6 +147,7 @@ struct DailyBriefPageView: View {
   // MARK: Docket
 
   /// The card stack, or a short message when there's nothing to stack yet.
+  /// Providers that run extras-only (Codex, Gemini) omit the docket placeholder cleanly.
   @ViewBuilder
   private func docketArea(viewportHeight: CGFloat) -> some View {
     if store.brief == nil {
@@ -160,10 +160,14 @@ struct DailyBriefPageView: View {
         .frame(maxWidth: .infinity)
         .zIndex(1)
         .modifier(seenMarker(DailyBriefSectionKind.docket.rawValue, viewportHeight))
-    } else {
+    } else if store.includesDocket {
       DailyBriefStateMessage(
         title: "Nothing to hand off today",
         detail: "Dayflow didn't find tasks from yesterday that an agent could pick up.")
+    } else if store.brief?.content.orderedKinds.isEmpty == true {
+      DailyBriefStateMessage(
+        title: "A quiet morning",
+        detail: "Dayflow didn't find reading or news from yesterday that cleared the bar.")
     }
   }
 
@@ -607,12 +611,14 @@ private struct DailyBriefFooter: View {
             Button("Copy stats") {
               Self.copyJSON(stats, generatedAt: generatedAt)
             }
-            Button("Reset tasks") {
-              DocketUIState.shared.askTitle = nil
-              DocketUIState.shared.isPromptOpen = false
-              store.resetDocket()
+            if !store.docketItems.isEmpty {
+              Button("Reset tasks") {
+                DocketUIState.shared.askTitle = nil
+                DocketUIState.shared.isPromptOpen = false
+                store.resetDocket()
+              }
+              .help("Put every task back in the stack as new")
             }
-            .help("Put every task back in the stack as new")
             ForEach(DailyBriefGenerator.Part.allCases, id: \.self) { part in
               if let url = transcriptURL(part) {
                 Button("\(part.displayName) transcript") {
@@ -676,6 +682,7 @@ private struct DailyBriefFooter: View {
       var time = (failed ? "failed after " : "generated in ") + duration(stats.durationSeconds)
       if let apiSeconds = stats.apiSeconds { time += " (\(duration(apiSeconds)) in API calls)" }
       var run: [String] = [time]
+      if let provider = stats.provider { run.append(provider) }
       if let model = stats.model { run.append(model) }
       // The CLI's own estimate at list prices, not a charge. Per model when it reports that.
       if let cost = stats.costUSD {

@@ -219,6 +219,14 @@ final class DailyBriefLinkImagesTests: XCTestCase {
     XCTAssertTrue(saved.isEmpty)
   }
 
+  func testFetchAndSaveReturnsNothingAndFlagsNoDeadLinks() {
+    let links = [DailyBriefLinkImages.Link(pageURL: "http://127.0.0.1:1/x", hintImageURL: nil)]
+    let outcome = DailyBriefLinkImages.fetchAndSave(
+      links, into: FileManager.default.temporaryDirectory)
+    XCTAssertTrue(outcome.pictures.isEmpty)
+    XCTAssertTrue(outcome.deadURLs.isEmpty)
+  }
+
   func testLoopbackPrivateAndLocalHostsAreRefused() {
     let refused = [
       "http://localhost/a.png", "http://foo.local/a.png", "http://127.0.0.1:8080/a.png",

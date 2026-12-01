@@ -126,6 +126,10 @@ struct DailyBriefReadingItem: Codable, Hashable, Sendable {
   var hook: String?
   /// Roughly how long it takes to read or watch.
   var minutes: Int?
+  /// Short kebab-case topic key used to avoid recommending the same topic on consecutive days.
+  var topicSlug: String?
+  /// Brief description of the specific angle taken, stored for future anti-repetition.
+  var angle: String?
   /// Set by the app, not the model: the page's own picture, saved in the brief folder.
   /// A path relative to DailyBriefStore.briefDirectory(for:).
   var imageFile: String?
@@ -139,6 +143,8 @@ struct DailyBriefNewsItem: Codable, Hashable, Sendable {
   var url: String
   /// yyyy-MM-dd
   var published: String?
+  /// Short kebab-case topic key used to avoid repeating the same story on consecutive days.
+  var topicSlug: String?
   /// Set by the app, not the model: the article's own picture, saved in the brief folder.
   /// A path relative to DailyBriefStore.briefDirectory(for:).
   var imageFile: String?
@@ -292,6 +298,8 @@ struct DailyBriefUserState: Codable, Equatable, Sendable {
 struct DailyBriefRunStats: Codable, Equatable, Sendable {
   /// Wall-clock seconds from start to finish, measured by the app.
   var durationSeconds: Double = 0
+  /// Which provider wrote the brief ("claude", "chatgpt", or "gemini").
+  var provider: String?
   var model: String?
   /// The CLI's own estimate at list prices, not a charge.
   var costUSD: Double?
@@ -336,6 +344,7 @@ struct DailyBriefRunStats: Codable, Equatable, Sendable {
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     durationSeconds = try c.decodeIfPresent(Double.self, forKey: .durationSeconds) ?? 0
+    provider = try c.decodeIfPresent(String.self, forKey: .provider)
     model = try c.decodeIfPresent(String.self, forKey: .model)
     costUSD = try c.decodeIfPresent(Double.self, forKey: .costUSD)
     inputTokens = try c.decodeIfPresent(Int.self, forKey: .inputTokens)
