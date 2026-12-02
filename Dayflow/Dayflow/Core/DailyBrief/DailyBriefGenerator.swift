@@ -3,12 +3,14 @@
 //  Dayflow
 //
 //  Builds one day's Daily brief: gathers yesterday's cards and a screenshot per
-//  card, then runs two `claude -p` runs at the same time, each with web
-//  search, the user's own connectors (read-only), and Dayflow's MCP server. One
-//  run writes the docket; the other writes every other section and is the only
-//  one that sees the screenshots. The two answers are merged in code into one
-//  DailyBriefContent, checked, and the images it uses are copied into the brief
-//  folder. If one run fails, the brief keeps the other run's sections.
+//  card, then runs two `claude -p` runs at the same time, each with web search,
+//  the user's own connectors (read-only), recent agent transcripts, and
+//  Dayflow's MCP server. The docket run uses Opus. The extras run (reading,
+//  news, and completed yesterday) uses Haiku and gets a 30-day list of what
+//  past briefs already showed, so it doesn't repeat itself. The two answers
+//  are merged in code into one DailyBriefContent, checked and deduplicated,
+//  and the images it uses are copied into the brief folder. If one run fails,
+//  the brief keeps the other run's sections.
 //
 //  Everything here is synchronous and blocking; DailyBriefStore calls it from a
 //  detached task.
@@ -60,9 +62,18 @@ enum DailyBriefGenerator {
     var kinds: [DailyBriefSectionKind] {
       switch self {
       case .docket: return [.docket]
-      // Recent site-seeing is switched off for now.
+      // Reading and news are the main job; completed_yesterday needs no connectors.
+      // keep_tracking, team_decisions, and site_seeing are switched off for now.
       case .extras:
-        return DailyBriefSectionKind.allCases.filter { $0 != .docket && $0 != .siteSeeing }
+        return [.relatedReading, .industryNews, .completedYesterday]
+      }
+    }
+
+    /// The Claude model alias used for this part.
+    var model: String {
+      switch self {
+      case .docket: return DailyBriefGenerator.model
+      case .extras: return DailyBriefGenerator.extrasModel
       }
     }
   }
@@ -79,6 +90,8 @@ enum DailyBriefGenerator {
     let promptOverrides: [Part: String]
     let feedbackEvents: [DailyBriefFeedbackEvent]
     let recentBriefs: [DailyBrief]
+    /// Which provider generates the brief (Claude runs Docket + Extras; Codex/Gemini run Extras).
+    var provider: Provider = .claude
   }
 
   /// A failure with a short, plain message the brief can show as is.
@@ -88,15 +101,22 @@ enum DailyBriefGenerator {
     var errorDescription: String? { message }
   }
 
-  /// Both runs use Opus. Spring used to try Fable first (it wrote slightly better lists in
-  /// testing), but at Fable's price that run was most of a brief's cost.
+  /// Docket (and default structured runs) use Opus; extras (reading, news, completed)
+  /// runs on Haiku, which cuts its cost by ~10x.
   static let model = "opus"
+  static let extrasModel = "haiku"
   static let runTimeoutSeconds: TimeInterval = 20 * 60
   /// More candidates than this are evenly sampled down, to keep the run's reading sane.
   static let maxCandidates = 60
   static let candidateMaxPixelSize = 1280
   static let feedbackDays = 21
   static let maxFeedbackLines = 30
+  /// Anti-repetition windows for reading and news.
+  static let readingLedgerDays = 30
+  static let readingTopicCooldownDays = 14
+  static let readingDomainCooldownDays = 7
+  static let readingHardDedupeDays = 60
+  static let docketRecentBriefCount = 5
 
   /// Dayflow's own MCP tools the brief may call without asking. The hook below also
   /// allows them, and blocks the ones that change data.
@@ -166,6 +186,8 @@ enum DailyBriefGenerator {
       "CATEGORIES_WITH_DESCRIPTIONS": categoryLines(categories),
       "FEEDBACK_DAYS": String(feedbackDays),
       "CANDIDATES_DIR": candidatesDirectory.path,
+      // Codex and Gemini runs have only web search, so their prompts leave these tools out.
+      "CONNECTOR_TOOLS": input.provider == .claude ? DailyBriefPrompt.extrasConnectorTools : "",
       "OVERRIDE_INSTRUCTIONS": DailyBriefPrompt.overrideInstructionsBlock(
         input.overrideInstructions),
     ]
@@ -173,8 +195,8 @@ enum DailyBriefGenerator {
     // The Spring run gets every card's full summary and detail lines; the other run keeps the short lines.
     let detailedCardLines = cardLines(cards, includesDetail: true)
 
-    // Both runs go at once, so the wait is the slower of the two, not the sum.
-    let parts = Part.allCases
+    // Run all parts for this provider in parallel (Claude runs Docket + Extras; Codex/Gemini run Extras).
+    let parts = input.provider.parts
     var outcomes: [Part: Result<PartRun, Error>] = [:]
     let outcomesLock = NSLock()
     DispatchQueue.concurrentPerform(iterations: parts.count) { index in
@@ -196,6 +218,7 @@ enum DailyBriefGenerator {
     // Merge in code: the docket goes first, then the other run's sections in its order.
     var content = DailyBriefContent(order: [])
     var stats = DailyBriefRunStats()
+    stats.provider = input.provider.rawValue
     var failures: [String: String] = [:]
     for part in parts {
       switch outcomes[part] {
@@ -239,7 +262,8 @@ enum DailyBriefGenerator {
     stats.failedParts = failures.isEmpty ? nil : failures
 
     let cleanedContent = cleaned(
-      content, candidates: candidates, candidatesDirectory: candidatesDirectory, day: input.day)
+      content, candidates: candidates, candidatesDirectory: candidatesDirectory, day: input.day,
+      recentBriefs: input.recentBriefs)
     // One run failed and the other found nothing, so this is a failure, not a quiet day.
     if !failures.isEmpty && cleanedContent.orderedKinds.isEmpty {
       throw GenerationError(message: failureMessage)
@@ -275,27 +299,58 @@ enum DailyBriefGenerator {
     // Feedback and past items only cover the sections this part writes.
     var partValues = values
     partValues["FEEDBACK_SUMMARY"] = feedbackSummary(input.feedbackEvents, kinds: part.kinds)
-    partValues["RECENT_BRIEF_ITEMS"] = recentBriefItems(input.recentBriefs, kinds: part.kinds)
-    let prompt = DailyBriefPrompt.build(template: template, values: partValues)
+    switch part {
+    case .docket:
+      partValues["RECENT_BRIEF_ITEMS"] = recentBriefItems(
+        Array(input.recentBriefs.prefix(docketRecentBriefCount)), kinds: part.kinds)
+    case .extras:
+      partValues["RECENT_BRIEF_ITEMS"] = readingCooldownLedger(
+        from: input.recentBriefs, today: input.day)
+    }
+    let basePrompt = DailyBriefPrompt.build(template: template, values: partValues)
+    let prompt =
+      part == .extras ? adaptedExtrasPrompt(basePrompt, for: input.provider) : basePrompt
+    let transcriptURL = DailyBriefStore.transcriptURL(for: input.day, part: part)
 
-    let options = try commandOptions(
-      part: part, runDirectory: runDirectory, candidatesDirectory: candidatesDirectory)
-    func runClaude(model: String) throws -> StructuredClaudeResult {
-      try runStructuredClaude(
+    let run: StructuredClaudeResult
+    switch input.provider {
+    case .claude:
+      let options = try commandOptions(
+        part: part, runDirectory: runDirectory, candidatesDirectory: candidatesDirectory)
+      run = try runStructuredClaude(
         prompt: prompt,
         options: options,
         workingDirectory: runDirectory,
         timeoutSeconds: runTimeoutSeconds,
-        transcriptURL: DailyBriefStore.transcriptURL(for: input.day, part: part),
+        transcriptURL: transcriptURL,
         tooLongMessage:
           "Claude took longer than 20 minutes on your brief, so Dayflow stopped it. Try again.",
-        model: model
+        model: part.model
+      )
+
+    case .chatGPT:
+      run = try runStructuredCodex(
+        prompt: prompt,
+        schema: schema(for: part),
+        workingDirectory: runDirectory,
+        timeoutSeconds: runTimeoutSeconds,
+        transcriptURL: transcriptURL,
+        tooLongMessage:
+          "Codex took longer than 20 minutes on your brief, so Dayflow stopped it. Try again."
+      )
+
+    case .gemini:
+      run = try runStructuredGemini(
+        prompt: prompt,
+        schema: schema(for: part),
+        transcriptURL: transcriptURL,
+        tooLongMessage:
+          "Gemini took too long on your brief, so Dayflow stopped it. Try again."
       )
     }
 
-    let run = try runClaude(model: model)
-
     var stats = run.stats
+    stats.provider = input.provider.rawValue
     stats.promptCharacters = prompt.count
     stats.usedPromptOverride = usesPromptOverride
 
@@ -311,7 +366,9 @@ enum DailyBriefGenerator {
       }
     } catch {
       print("[DailyBrief] Could not decode the \(part.rawValue) answer: \(error)")
-      throw GenerationError(message: "Claude's answer came back in an unexpected shape. Try again.")
+      throw GenerationError(
+        message:
+          "\(input.provider.displayName)'s answer came back in an unexpected shape. Try again.")
     }
   }
 
@@ -323,6 +380,7 @@ enum DailyBriefGenerator {
       x == nil && y == nil ? nil : (x ?? 0) + (y ?? 0)
     }
     var result = a
+    result.provider = a.provider ?? b.provider
     result.model = a.model ?? b.model
     if a.costUSD != nil || b.costUSD != nil {
       result.costUSD = (a.costUSD ?? 0) + (b.costUSD ?? 0)
@@ -597,10 +655,200 @@ enum DailyBriefGenerator {
     return blocks.isEmpty ? "None yet." : blocks.joined(separator: "\n\n")
   }
 
+  // MARK: - Reading anti-repetition
+
+  /// Multi-author platforms exempt from the 7-day domain cooldown (different authors/repos/papers).
+  static let multiAuthorDomains: Set<String> = [
+    "github.com", "arxiv.org", "youtube.com", "youtu.be",
+    "medium.com", "dev.to", "substack.com", "reddit.com", "news.ycombinator.com",
+  ]
+
+  private static let trackingQueryParams: Set<String> = [
+    "ref", "fbclid", "gclid", "mc_cid", "mc_eid", "s", "si", "os", "source",
+  ]
+
+  static func normalizedDomain(for urlString: String) -> String? {
+    guard
+      let host = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines))?.host?
+        .lowercased(), !host.isEmpty
+    else { return nil }
+    return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+  }
+
+  /// Canonical URL used for hard deduplication: lowercased host (without `www.`),
+  /// path without trailing slash, and sorted non-tracking query items (keeping e.g. `?v=` or `?p=`).
+  static func canonicalURL(_ urlString: String) -> String {
+    let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let components = URLComponents(string: trimmed),
+      let rawHost = components.host?.lowercased(), !rawHost.isEmpty
+    else { return trimmed.lowercased() }
+    let host = rawHost.hasPrefix("www.") ? String(rawHost.dropFirst(4)) : rawHost
+    var path = components.path
+    while path.hasSuffix("/") { path.removeLast() }
+    let keptQuery = (components.queryItems ?? [])
+      .filter { item in
+        let name = item.name.lowercased()
+        return !name.hasPrefix("utm_") && !trackingQueryParams.contains(name)
+      }
+      .sorted { ($0.name, $0.value ?? "") < ($1.name, $1.value ?? "") }
+    var result = host + path
+    if !keptQuery.isEmpty {
+      let queryString = keptQuery.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+      result += "?" + queryString
+    }
+    return result
+  }
+
+  static func normalizedSlug(_ text: String?) -> String? {
+    guard let raw = clean(text)?.lowercased() else { return nil }
+    let parts = raw.components(separatedBy: CharacterSet.alphanumerics.inverted).filter {
+      !$0.isEmpty
+    }
+    guard !parts.isEmpty else { return nil }
+    return parts.joined(separator: "-")
+  }
+
+  private static func dayDistance(from earlierDay: String, to laterDay: String) -> Int? {
+    let formatter = DateFormatter.yyyyMMdd
+    guard let earlier = formatter.date(from: earlierDay),
+      let later = formatter.date(from: laterDay)
+    else { return nil }
+    return Calendar.current.dateComponents([.day], from: earlier, to: later).day
+  }
+
+  /// Builds the 30-day anti-repetition ledger injected into the extras prompt:
+  /// 14-day cooled-down topics, 7-day cooled-down domains, and 30-day shown links.
+  static func readingCooldownLedger(from briefs: [DailyBrief], today: String) -> String {
+    let recent30 =
+      briefs
+      .filter { brief in
+        guard let days = dayDistance(from: brief.day, to: today) else { return brief.day < today }
+        return days > 0 && days <= readingLedgerDays
+      }
+      .sorted { $0.day > $1.day }
+
+    var topics14: Set<String> = []
+    var domains7: Set<String> = []
+    var historyLines: [String] = []
+
+    for brief in recent30 {
+      let age = dayDistance(from: brief.day, to: today) ?? 1
+
+      for item in brief.content.relatedReading ?? [] {
+        let slug = normalizedSlug(item.topicSlug)
+        let domain = normalizedDomain(for: item.url)
+        if age <= readingTopicCooldownDays, let slug {
+          topics14.insert(slug)
+        }
+        if age <= readingDomainCooldownDays, let domain, !multiAuthorDomains.contains(domain) {
+          domains7.insert(domain)
+        }
+        if historyLines.count < 50 {
+          var parts = ["[\(brief.day)] related_reading"]
+          if let slug { parts.append("topic=\(slug)") }
+          if let domain { parts.append(domain) }
+          parts.append("\"\(item.title)\" (\(item.url))")
+          historyLines.append("- " + parts.joined(separator: " | "))
+        }
+      }
+
+      for item in brief.content.industryNews ?? [] {
+        let slug = normalizedSlug(item.topicSlug)
+        let domain = normalizedDomain(for: item.url)
+        if age <= readingTopicCooldownDays, let slug {
+          topics14.insert(slug)
+        }
+        if age <= readingDomainCooldownDays, let domain, !multiAuthorDomains.contains(domain) {
+          domains7.insert(domain)
+        }
+        if historyLines.count < 50 {
+          var parts = ["[\(brief.day)] industry_news"]
+          if let slug { parts.append("topic=\(slug)") }
+          if let domain { parts.append(domain) }
+          parts.append("\"\(item.headline)\" (\(item.url))")
+          historyLines.append("- " + parts.joined(separator: " | "))
+        }
+      }
+    }
+
+    guard !historyLines.isEmpty else { return "None yet." }
+
+    let topicsLine = topics14.isEmpty ? "none" : topics14.sorted().joined(separator: ", ")
+    let domainsLine = domains7.isEmpty ? "none" : domains7.sorted().joined(separator: ", ")
+
+    return [
+      "**Cooled-down topics (last \(readingTopicCooldownDays) days — skip unless a genuinely new event happened yesterday, and even then take a strictly orthogonal angle):** \(topicsLine)",
+      "**Cooled-down domains (last \(readingDomainCooldownDays) days — avoid repeating):** \(domainsLine)",
+      "",
+      "**Previously recommended (last \(readingLedgerDays) days — NEVER repeat a URL or close rehash):**",
+      historyLines.joined(separator: "\n"),
+    ].joined(separator: "\n")
+  }
+
+  /// Deterministic post-filter backstop: drops any URL shown in the last 60 days and enforces
+  /// one pick per topic_slug and per non-multi-author domain within the same brief.
+  static func deduplicateReadingAndNews(
+    reading: [DailyBriefReadingItem],
+    news: [DailyBriefNewsItem],
+    recentBriefs: [DailyBrief],
+    today: String
+  ) -> ([DailyBriefReadingItem], [DailyBriefNewsItem]) {
+    var priorURLs: Set<String> = []
+    for brief in recentBriefs {
+      if let age = dayDistance(from: brief.day, to: today), age <= 0 || age > readingHardDedupeDays
+      {
+        continue
+      }
+      for item in brief.content.relatedReading ?? [] {
+        priorURLs.insert(canonicalURL(item.url))
+      }
+      for item in brief.content.industryNews ?? [] {
+        priorURLs.insert(canonicalURL(item.url))
+      }
+    }
+
+    var seenURLs = priorURLs
+    var seenTopics: Set<String> = []
+    var seenReadingDomains: Set<String> = []
+
+    let dedupedReading = reading.filter { item in
+      let canon = canonicalURL(item.url)
+      guard !seenURLs.contains(canon) else { return false }
+      let slug = normalizedSlug(item.topicSlug)
+      if let slug, seenTopics.contains(slug) { return false }
+      let domain = normalizedDomain(for: item.url)
+      if let domain, !multiAuthorDomains.contains(domain), seenReadingDomains.contains(domain) {
+        return false
+      }
+      seenURLs.insert(canon)
+      if let slug { seenTopics.insert(slug) }
+      if let domain, !multiAuthorDomains.contains(domain) { seenReadingDomains.insert(domain) }
+      return true
+    }
+
+    var seenNewsDomains: Set<String> = []
+    let dedupedNews = news.filter { item in
+      let canon = canonicalURL(item.url)
+      guard !seenURLs.contains(canon) else { return false }
+      let slug = normalizedSlug(item.topicSlug)
+      if let slug, seenTopics.contains(slug) { return false }
+      let domain = normalizedDomain(for: item.url)
+      if let domain, !multiAuthorDomains.contains(domain), seenNewsDomains.contains(domain) {
+        return false
+      }
+      seenURLs.insert(canon)
+      if let slug { seenTopics.insert(slug) }
+      if let domain, !multiAuthorDomains.contains(domain) { seenNewsDomains.insert(domain) }
+      return true
+    }
+
+    return (dedupedReading, dedupedNews)
+  }
+
   // MARK: - Command
 
-  /// The docket run can read the person's Claude Code and Codex transcripts, to check whether
-  /// a task was already started; the other run can read its screenshots.
+  /// Both runs get the same tools: the web, tool search, the user's connectors and Dayflow's
+  /// own tools (read-only), and Read on the person's Claude Code and Codex transcripts.
   static func commandOptions(part: Part, runDirectory: URL, candidatesDirectory: URL)
     throws -> ClaudeCLIStructuredOutputOptions
   {
@@ -628,17 +876,10 @@ enum DailyBriefGenerator {
     // request carries every connector tool's definition: about 250k tokens for a
     // user with many connectors, written to the 1-hour cache at double the input
     // price on each run. That was most of a brief's cost.
-    var tools = "WebSearch,WebFetch,ToolSearch"
+    let tools = "Read,WebSearch,WebFetch,ToolSearch"
     var allowedTools = ["WebSearch", "WebFetch", "ToolSearch"]
     // Claude permission rules use // for absolute paths; / is project-relative.
-    switch part {
-    case .docket:
-      tools = "Read," + tools
-      allowedTools += DailyBriefThreadIndex.transcriptFolders.map { "Read(/\($0.path)/**)" }
-    case .extras:
-      tools = "Read," + tools
-      allowedTools.append("Read(/\(candidatesDirectory.path)/**)")
-    }
+    allowedTools += DailyBriefThreadIndex.transcriptFolders.map { "Read(/\($0.path)/**)" }
     allowedTools += dayflowReadTools.map { "mcp__dayflow__\($0)" }
 
     return ClaudeCLIStructuredOutputOptions(
@@ -794,15 +1035,6 @@ enum DailyBriefGenerator {
         "newThreadApp": ["type": "string", "enum": ["claude", "codex"]],
         "why": stringSchema,
       ], required: ["title", "prompt", "agent", "why"])
-    let trackingItem = objectSchema(
-      [
-        "label": stringSchema,
-        "status": stringSchema,
-        "app": stringSchema,
-        "asOf": stringSchema,
-        "url": stringSchema,
-        "why": stringSchema,
-      ], required: ["label", "status", "why"])
     let completedItem = objectSchema(
       [
         "project": stringSchema,
@@ -811,16 +1043,6 @@ enum DailyBriefGenerator {
         "cardId": ["type": "integer"],
         "why": stringSchema,
       ], required: ["title", "why"])
-    let decisionItem = objectSchema(
-      [
-        "decision": stringSchema,
-        "date": stringSchema,
-        "people": arraySchema(stringSchema),
-        "place": stringSchema,
-        "app": stringSchema,
-        "url": stringSchema,
-        "why": stringSchema,
-      ], required: ["decision", "why"])
     let readingItem = objectSchema(
       [
         "title": stringSchema,
@@ -830,16 +1052,22 @@ enum DailyBriefGenerator {
         "imageUrl": stringSchema,
         "hook": stringSchema,
         "minutes": ["type": "integer"],
+        "topicSlug": stringSchema,
+        "angle": stringSchema,
         "why": stringSchema,
-      ], required: ["title", "url", "why"])
+      ],
+      required: [
+        "title", "source", "url", "hook", "reason", "minutes", "topicSlug", "angle", "why",
+      ])
     let newsItem = objectSchema(
       [
         "headline": stringSchema,
         "source": stringSchema,
         "url": stringSchema,
         "published": stringSchema,
+        "topicSlug": stringSchema,
         "why": stringSchema,
-      ], required: ["headline", "url", "why"])
+      ], required: ["headline", "source", "url", "topicSlug", "why"])
 
     if part == .docket {
       return objectSchema(
@@ -851,9 +1079,7 @@ enum DailyBriefGenerator {
       [
         "notes": stringSchema,
         "order": arraySchema(["type": "string", "enum": sectionNames]),
-        "keep_tracking": arraySchema(trackingItem),
         "completed_yesterday": arraySchema(completedItem),
-        "team_decisions": arraySchema(decisionItem),
         "related_reading": arraySchema(readingItem),
         "industry_news": arraySchema(newsItem),
       ], required: ["notes", "order"])
@@ -1060,7 +1286,7 @@ enum DailyBriefGenerator {
     .joined(separator: "\n")
   }
 
-  private static func prettyJSON(_ value: Any) -> String {
+  static func prettyJSON(_ value: Any) -> String {
     guard JSONSerialization.isValidJSONObject(value),
       let data = try? JSONSerialization.data(
         withJSONObject: value, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
@@ -1127,7 +1353,7 @@ enum DailyBriefGenerator {
   }
 
   /// The first JSON object in model text, ignoring ``` fences and prose around it.
-  private static func jsonObjectData(in text: String, runner: ChatCLIProcessRunner) -> Data? {
+  static func jsonObjectData(in text: String, runner: ChatCLIProcessRunner) -> Data? {
     let cleaned =
       text
       .replacingOccurrences(of: "```json", with: "")
@@ -1172,7 +1398,8 @@ enum DailyBriefGenerator {
   /// puts the images the brief shows into `<day>/images/`: the screenshots it uses, and
   /// each reading and news link's own picture, fetched from the web.
   private static func cleaned(
-    _ content: DailyBriefContent, candidates: [Candidate], candidatesDirectory: URL, day: String
+    _ content: DailyBriefContent, candidates: [Candidate], candidatesDirectory: URL, day: String,
+    recentBriefs: [DailyBrief]
   ) -> DailyBriefContent {
     let imagesDirectory = DailyBriefStore.briefDirectory(for: day)
       .appendingPathComponent("images", isDirectory: true)
@@ -1262,32 +1489,42 @@ enum DailyBriefGenerator {
           place: clean(item.place), app: cleanApp(item.app), url: webURL(item.url))
       })
 
-    var reading = (content.relatedReading ?? []).compactMap { item -> DailyBriefReadingItem? in
+    let rawReading = (content.relatedReading ?? []).compactMap { item -> DailyBriefReadingItem? in
       guard let title = clean(item.title), let url = webURL(item.url) else { return nil }
       return DailyBriefReadingItem(
         title: title, source: clean(item.source), url: url, reason: clean(item.reason),
         imageUrl: webURL(item.imageUrl), hook: clean(item.hook),
-        minutes: item.minutes.flatMap { $0 > 0 ? $0 : nil })
+        minutes: item.minutes.flatMap { $0 > 0 ? $0 : nil },
+        topicSlug: normalizedSlug(item.topicSlug), angle: clean(item.angle))
     }
-    var news = (content.industryNews ?? []).compactMap { item -> DailyBriefNewsItem? in
+    let rawNews = (content.industryNews ?? []).compactMap { item -> DailyBriefNewsItem? in
       guard let headline = clean(item.headline), let url = webURL(item.url) else { return nil }
       return DailyBriefNewsItem(
         headline: headline, source: clean(item.source), url: url,
-        published: clean(item.published))
+        published: clean(item.published), topicSlug: normalizedSlug(item.topicSlug))
     }
+    var (reading, news) = deduplicateReadingAndNews(
+      reading: rawReading, news: rawNews, recentBriefs: recentBriefs, today: day)
 
-    // Each link's own picture (the one the site shows when the page is shared), saved locally.
+    // Fetch each link once to grab its share picture AND drop confirmed dead (404/410) URLs.
     let links =
       reading.map { DailyBriefLinkImages.Link(pageURL: $0.url, hintImageURL: $0.imageUrl) }
       + news.map { DailyBriefLinkImages.Link(pageURL: $0.url, hintImageURL: nil) }
-    let linkPictures = DailyBriefLinkImages.save(links, into: imagesDirectory)
+    let linkOutcome = DailyBriefLinkImages.fetchAndSave(links, into: imagesDirectory)
+    if !linkOutcome.deadURLs.isEmpty {
+      for dead in linkOutcome.deadURLs.sorted() {
+        print("[DailyBrief] Dropped dead link (404/410): \(dead)")
+      }
+      reading.removeAll { linkOutcome.deadURLs.contains($0.url) }
+      news.removeAll { linkOutcome.deadURLs.contains($0.url) }
+    }
     for index in reading.indices {
-      let picture = linkPictures[reading[index].url]
+      let picture = linkOutcome.pictures[reading[index].url]
       reading[index].imageFile = picture.map { "images/\($0.file)" }
       reading[index].imageIsTitleCard = picture?.isTitleCard
     }
     for index in news.indices {
-      let picture = linkPictures[news[index].url]
+      let picture = linkOutcome.pictures[news[index].url]
       news[index].imageFile = picture.map { "images/\($0.file)" }
       news[index].imageIsTitleCard = picture?.isTitleCard
     }
@@ -1320,12 +1557,18 @@ enum DailyBriefGenerator {
     clean(app)?.lowercased()
   }
 
-  /// The URL when it's a real http(s) link, otherwise nil.
-  private static func webURL(_ text: String?) -> String? {
+  /// The URL when it's a real direct http(s) link, otherwise nil.
+  /// Rejects Google/Vertex AI search redirect URLs so only canonical publisher links appear.
+  static func webURL(_ text: String?) -> String? {
     guard let trimmed = clean(text), let url = URL(string: trimmed),
       let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-      url.host != nil
+      let host = url.host?.lowercased(), !host.isEmpty
     else { return nil }
+    if host == "vertexaisearch.cloud.google.com"
+      || ((host == "google.com" || host == "www.google.com") && url.path == "/url")
+    {
+      return nil
+    }
     return trimmed
   }
 

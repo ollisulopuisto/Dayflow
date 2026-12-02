@@ -91,17 +91,39 @@ final class DailyBriefStore: ObservableObject {
   /// Automatic runs per day before giving up. The Retry button ignores this.
   static let maxAutomaticAttemptsPerDay = 2
 
-  /// Whether this user can get the brief at all: allowlisted, or Claude Code is
-  /// their main timeline provider and the kill switch isn't off.
+  /// Which provider writes the Daily brief for the user's current timeline setup,
+  /// or nil when their primary provider doesn't support Daily briefs.
+  /// Allowlisted emails still get the brief even on other providers (falling back to Claude).
+  var activeProvider: DailyBriefGenerator.Provider? {
+    if let primary = (try? LLMProviderRoutingStore.load())?.primary,
+      let supported = DailyBriefGenerator.Provider(llmProvider: primary)
+    {
+      return supported
+    }
+    if let email = DayflowAuthManager.shared.signedInEmail?.lowercased(),
+      Self.allowlistedEmails.contains(email)
+    {
+      return .claude
+    }
+    return nil
+  }
+
+  /// Whether this user's Daily brief includes the Docket section (Claude Code only).
+  var includesDocket: Bool {
+    activeProvider?.includesDocket ?? false
+  }
+
+  /// Whether this user can get the brief at all: allowlisted, or Claude Code / ChatGPT (Codex) /
+  /// Gemini is their main timeline provider and the kill switch isn't off.
   var isEligible: Bool {
     if let email = DayflowAuthManager.shared.signedInEmail?.lowercased(),
       Self.allowlistedEmails.contains(email)
     {
       return true
     }
-    guard (try? LLMProviderRoutingStore.load())?.primary == .claude else { return false }
+    guard activeProvider != nil else { return false }
     // Upstream gates this on a remote kill switch. This fork takes no remote flags, so the
-    // Settings toggle and the Claude provider are the only conditions.
+    // Settings toggle and a supported provider are the only conditions.
     return true
   }
 
@@ -416,6 +438,7 @@ final class DailyBriefStore: ObservableObject {
 
   private func start(day: String, sourceDay: String, trigger: String) {
     let startedAt = Date()
+    let provider = activeProvider ?? .claude
     runState = .running(startedAt: startedAt)
 
     var promptOverrides: [DailyBriefGenerator.Part: String] = [:]
@@ -429,18 +452,24 @@ final class DailyBriefStore: ObservableObject {
       overrideInstructions: overrideInstructions,
       promptOverrides: promptOverrides,
       feedbackEvents: feedbackEvents,
-      recentBriefs: Self.loadAllBriefs().filter { $0.day != day }.prefix(5).map { $0 }
+      recentBriefs: Self.loadAllBriefs().filter { $0.day != day }.prefix(60).map { $0 },
+      provider: provider
     )
     AnalyticsService.shared.capture(
-      "daily_brief_run_started", ["trigger": trigger, "day": day, "source_day": sourceDay])
+      "daily_brief_run_started",
+      [
+        "trigger": trigger, "day": day, "source_day": sourceDay,
+        "provider": provider.rawValue,
+        "parts": provider.parts.map(\.rawValue).joined(separator: ","),
+      ])
 
     Task.detached(priority: .utility) {
       let result: Result<DailyBriefGeneration, Error>
-      if let problem = DailyBriefGenerator.claudeReadinessProblem() {
+      if let problem = DailyBriefGenerator.readinessProblem(for: provider) {
         result = .failure(DailyBriefGenerator.GenerationError(message: problem))
       } else {
         do {
-          try await ProviderConsentGate.requireCLI(.claude)
+          try await provider.requireConsent()
           result = Result { try DailyBriefGenerator.generate(input) }
         } catch {
           result = .failure(error)
@@ -448,13 +477,15 @@ final class DailyBriefStore: ObservableObject {
       }
       await MainActor.run {
         DailyBriefStore.shared.finishRun(
-          day: day, sourceDay: sourceDay, startedAt: startedAt, trigger: trigger, result: result)
+          day: day, sourceDay: sourceDay, startedAt: startedAt, trigger: trigger,
+          provider: provider, result: result)
       }
     }
   }
 
   private func finishRun(
     day: String, sourceDay: String, startedAt: Date, trigger: String,
+    provider: DailyBriefGenerator.Provider,
     result: Result<DailyBriefGeneration, Error>
   ) {
     let elapsed = Date().timeIntervalSince(startedAt)
@@ -492,6 +523,7 @@ final class DailyBriefStore: ObservableObject {
       var properties: [String: Any] = [
         "trigger": trigger,
         "day": day,
+        "provider": stats.provider ?? provider.rawValue,
         "duration_seconds": durationSeconds,
         "sections": content.orderedKinds.map(\.rawValue).joined(separator: ","),
         "section_count": content.orderedKinds.count,
@@ -539,13 +571,16 @@ final class DailyBriefStore: ObservableObject {
       let message =
         (error as? DailyBriefGenerator.GenerationError)?.message ?? error.localizedDescription
       runState = .failed(message)
-      lastFailedRunStats = DailyBriefRunStats(
+      var failedStats = DailyBriefRunStats(
         durationSeconds: elapsed, usedPromptOverride: hasAnyPromptOverride,
         usedOverrideInstructions: !overrideInstructions.isEmpty, trigger: trigger)
+      failedStats.provider = provider.rawValue
+      lastFailedRunStats = failedStats
       AnalyticsService.shared.capture(
         "daily_brief_run_failed",
         [
-          "trigger": trigger, "day": day, "duration_seconds": durationSeconds,
+          "trigger": trigger, "day": day, "provider": provider.rawValue,
+          "duration_seconds": durationSeconds,
           "error_message": String(message.prefix(200)),
         ])
     }
@@ -763,9 +798,11 @@ final class DailyBriefStore: ObservableObject {
     ]
     if let kind = DailyBriefSectionKind(rawValue: section), let brief {
       properties["item_count"] = brief.content.itemCount(kind)
-      // Where it sits on the page as drawn, counting the task stack as one slot.
+      // Where it sits on the page as drawn, counting the task stack as one slot when shown.
       let sections = pageSections(brief)
-      let pageOrder = sections.aboveDocket + [.docket] + sections.belowDocket
+      let docketSlot: [DailyBriefSectionKind] =
+        (brief.content.hasItems(.docket) || includesDocket) ? [.docket] : []
+      let pageOrder = sections.aboveDocket + docketSlot + sections.belowDocket
       if let index = pageOrder.firstIndex(of: kind) {
         properties["position"] = index + 1
       }
@@ -1345,16 +1382,19 @@ final class DailyBriefStore: ObservableObject {
     let startDay = DateFormatter.yyyyMMdd.string(from: range.startDate())
     let endDay = Self.todayDayString()
     let entries = completedEntries(since: startDay)
+    let provider = activeProvider ?? .claude
     summaryState = .running(range)
-    AnalyticsService.shared.capture("daily_brief_summary_started", ["range": range.rawValue])
+    AnalyticsService.shared.capture(
+      "daily_brief_summary_started", ["range": range.rawValue, "provider": provider.rawValue])
 
     Task.detached(priority: .userInitiated) {
       let result: Result<DailyBriefRangeSummary, Error>
       do {
-        try await ProviderConsentGate.requireCLI(.claude)
+        try await provider.requireConsent()
         result = Result {
           try DailyBriefRangeSummarizer.summarize(
-            range: range, entries: entries, startDay: startDay, endDay: endDay)
+            range: range, entries: entries, startDay: startDay, endDay: endDay,
+            provider: provider)
         }
       } catch {
         result = .failure(error)
@@ -1399,5 +1439,21 @@ struct DailyBriefImage: Equatable, Hashable, Sendable {
   /// Unique name for the copy in the saved folder.
   var savedFileName: String {
     "\(day)_" + file.replacingOccurrences(of: "/", with: "_")
+  }
+}
+
+extension DailyBriefGenerator.Provider {
+  /// Asks for the user's remembered consent before anything is sent to this provider.
+  /// Throws when they decline. The fork requires this before every external AI call.
+  func requireConsent() async throws {
+    switch self {
+    case .claude:
+      try await ProviderConsentGate.requireCLI(.claude)
+    case .chatGPT:
+      try await ProviderConsentGate.requireCLI(.codex)
+    case .gemini:
+      try await ProviderConsentGate.requireHTTP(
+        URL(string: "https://generativelanguage.googleapis.com/"))
+    }
   }
 }

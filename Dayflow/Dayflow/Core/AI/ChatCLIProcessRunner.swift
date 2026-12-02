@@ -34,6 +34,21 @@ struct ClaudeCLIStructuredOutputOptions: Sendable {
   /// When true the user's own MCP servers (their Claude connectors) load too,
   /// so `--strict-mcp-config` is left off.
   var loadsUserMCPServers = false
+  /// Passed to `--setting-sources` when set (e.g. `""` to skip user settings,
+  /// plugins, hooks, and advisorModel overrides).
+  var settingSources: String? = nil
+}
+
+/// Extra options for a one-shot `codex exec` run (used by the Daily brief).
+struct CodexCLIExecutionOptions: Sendable, Equatable {
+  /// Passed to `-c web_search=...` (`"disabled"` by default; `"live"` enables web search).
+  var webSearch: String = "disabled"
+  /// Passed to `-s` when set (e.g. `"read-only"`).
+  var sandbox: String? = nil
+  /// Path to a strict JSON Schema file, passed to `--output-schema` when supported.
+  var outputSchemaPath: String? = nil
+  /// When true, passes `--ignore-rules` when supported by the installed Codex CLI.
+  var ignoreRules: Bool = false
 }
 
 struct ClaudeCLIExecutionProfile: Sendable {
@@ -151,6 +166,11 @@ struct ClaudeCLIExecutionProfile: Sendable {
     arguments.append(contentsOf: persistenceArguments)
     if let settingsJSON = options.settingsJSON {
       arguments.append(contentsOf: ["--settings", LoginShellRunner.shellEscape(settingsJSON)])
+    }
+    if let settingSources = options.settingSources {
+      arguments.append(contentsOf: [
+        "--setting-sources", LoginShellRunner.shellEscape(settingSources),
+      ])
     }
     if let mcpConfigPath = options.mcpConfigPath {
       arguments.append(contentsOf: ["--mcp-config", LoginShellRunner.shellEscape(mcpConfigPath)])
@@ -341,12 +361,82 @@ struct ChatCLIProcessRunner {
       .contains("--ephemeral")
   }
 
+  /// Whether `codex exec` accepts a given flag (e.g. `--output-schema` or `--ignore-rules`).
+  static func codexSupportsFlag(_ flag: String, executableCommand: String, resuming: Bool = false)
+    -> Bool
+  {
+    codexExecHelpText(executableCommand: executableCommand, resuming: resuming)
+      .contains(flag)
+  }
+
+  /// Builds `codex exec` arguments for a non-streaming run. Pure function so tests can inspect
+  /// flags directly without spawning a subprocess.
+  static func buildCodexCommandParts(
+    executableCommand: String,
+    prompt: String,
+    imagePaths: [String] = [],
+    model: String? = nil,
+    reasoningEffort: String? = nil,
+    resumeSessionId: String? = nil,
+    configOverrides: [String] = [],
+    options: CodexCLIExecutionOptions? = nil,
+    supportsEphemeral: Bool = true,
+    supportsIgnoreUserConfig: Bool = true,
+    supportsIgnoreRules: Bool = true,
+    supportsOutputSchema: Bool = true,
+    disabledMCPServerNames: [String] = []
+  ) -> [String] {
+    var cmdParts: [String] = [executableCommand]
+    if let resumeSessionId {
+      cmdParts.append(contentsOf: [
+        "exec", "resume", LoginShellRunner.shellEscape(resumeSessionId),
+        "--skip-git-repo-check", "--json",
+      ])
+    } else {
+      cmdParts.append(contentsOf: ["exec", "--skip-git-repo-check", "--json"])
+      if supportsEphemeral {
+        cmdParts.append("--ephemeral")
+      }
+    }
+    if let model = model { cmdParts.append(contentsOf: ["-m", model]) }
+    if let effort = reasoningEffort {
+      cmdParts.append(contentsOf: ["-c", "model_reasoning_effort=\(effort)"])
+    }
+    if let sandbox = options?.sandbox, !sandbox.isEmpty {
+      cmdParts.append(contentsOf: ["-s", sandbox])
+    }
+    if let schemaPath = options?.outputSchemaPath, !schemaPath.isEmpty, supportsOutputSchema {
+      cmdParts.append(contentsOf: ["--output-schema", LoginShellRunner.shellEscape(schemaPath)])
+    }
+    for override in configOverrides {
+      cmdParts.append(contentsOf: ["-c", LoginShellRunner.shellEscape(override)])
+    }
+    if supportsIgnoreUserConfig {
+      cmdParts.append("--ignore-user-config")
+    } else {
+      for serverName in disabledMCPServerNames {
+        cmdParts.append(contentsOf: ["--config", "mcp_servers.\(serverName).enabled=false"])
+      }
+    }
+    if options?.ignoreRules == true, supportsIgnoreRules {
+      cmdParts.append("--ignore-rules")
+    }
+    let webSearchMode = options?.webSearch ?? "disabled"
+    cmdParts.append(contentsOf: ["-c", "rmcp_client=false", "-c", "web_search=\(webSearchMode)"])
+    for path in imagePaths {
+      cmdParts.append(contentsOf: ["--image", LoginShellRunner.shellEscape(path)])
+    }
+    cmdParts.append("--")
+    cmdParts.append(LoginShellRunner.shellEscape(prompt))
+    return cmdParts
+  }
+
   /// Claude flags Dayflow can safely leave off when the installed Claude CLI is too old to
   /// know them. An unknown flag makes Claude reject the whole call ("unknown option"), so
   /// skipping one of these is better than failing. Flags that limit tools, MCP servers or
   /// permissions are not listed here: if Claude doesn't know those, the call should fail.
   private static let optionalClaudeFlagsWithValue: Set<String> = [
-    "--prompt-suggestions", "--name", "--effort",
+    "--prompt-suggestions", "--name", "--effort", "--setting-sources",
   ]
   private static let optionalClaudeFlagsWithoutValue: Set<String> = [
     "--disable-slash-commands", "--no-session-persistence",
@@ -1554,6 +1644,7 @@ struct ChatCLIProcessRunner {
     claudeInlineImages: [ClaudeInlineImage] = [],
     codexResumeSessionId: String? = nil,
     codexConfigOverrides: [String] = [],
+    codexOptions: CodexCLIExecutionOptions? = nil,
     environmentOverrides: [String: String] = [:],
     timeoutSeconds: TimeInterval = Constants.timeoutSeconds
   ) throws -> ChatCLIRunResult {
@@ -1570,6 +1661,7 @@ struct ChatCLIProcessRunner {
       claudeInlineImages: claudeInlineImages,
       codexResumeSessionId: codexResumeSessionId,
       codexConfigOverrides: codexConfigOverrides,
+      codexOptions: codexOptions,
       processEnvironment: environmentOverrides,
       hasRetriedInvalidTransport: false,
       hasRetriedExecutableResolution: false,
@@ -1590,6 +1682,7 @@ struct ChatCLIProcessRunner {
     claudeInlineImages: [ClaudeInlineImage] = [],
     codexResumeSessionId: String? = nil,
     codexConfigOverrides: [String] = [],
+    codexOptions: CodexCLIExecutionOptions? = nil,
     processEnvironment: [String: String],
     hasRetriedInvalidTransport: Bool,
     hasRetriedExecutableResolution: Bool,
@@ -1613,60 +1706,44 @@ struct ChatCLIProcessRunner {
     var cmdParts: [String] = [executableCommand]
     switch tool {
     case .codex:
-      if let codexResumeSessionId {
-        cmdParts.append(contentsOf: [
-          "exec", "resume", LoginShellRunner.shellEscape(codexResumeSessionId),
-          "--skip-git-repo-check", "--json",
-        ])
-      } else {
-        // JSON events are the only place Codex reports input and output tokens separately.
-        cmdParts.append(contentsOf: ["exec", "--skip-git-repo-check", "--json"])
-        // Don't let Codex save this run. Codex writes every session it runs to
-        // ~/.codex/sessions with each attached image stored inline as base64, and never
-        // deletes them. Without this flag every timeline batch left a file of several MB
-        // there, and users found gigabytes of their screenshots that outlived Dayflow's own
-        // recordings (reported against 2.9.5: 247 files, 1.4 GB in five days). Nothing
-        // resumes these runs (this function doesn't return the thread id), so nothing is
-        // lost. Any Codex run that does get resumed must delete its session file once it's
-        // done instead, with CodexSessionCleanup.
-        if Self.codexSupportsEphemeral(executableCommand: executableCommand) {
-          cmdParts.append("--ephemeral")
-        }
-      }
-      if let model = model { cmdParts.append(contentsOf: ["-m", LoginShellRunner.shellEscape(model)]) }
-      if let effort = reasoningEffort {
-        cmdParts.append(contentsOf: ["-c", LoginShellRunner.shellEscape("model_reasoning_effort=\(effort)")])
-      }
-      for override in codexConfigOverrides {
-        cmdParts.append(contentsOf: ["-c", LoginShellRunner.shellEscape(override)])
-      }
-      // Same as the streaming path: skip the user's config.toml entirely
-      // when the CLI can. Disabling MCP servers one by one breaks on
-      // plugin-registered servers (e.g. the computer-use app's cua_repl) that
-      // have no config.toml entry — the override creates a partial table,
-      // config loading fails with "invalid transport", and the fallback
-      // below moves the run into a temporary CODEX_HOME where `exec resume`
-      // finds no rollout.
-      if Self.codexSupportsIgnoringUserConfig(
-        executableCommand: executableCommand, resuming: codexResumeSessionId != nil)
+      let resuming = codexResumeSessionId != nil
+      let supportsEphemeral =
+        !resuming
+        && Self.codexSupportsEphemeral(
+          executableCommand: executableCommand)
+      let supportsIgnoreUserConfig = Self.codexSupportsIgnoringUserConfig(
+        executableCommand: executableCommand, resuming: resuming)
+      let supportsIgnoreRules =
+        codexOptions?.ignoreRules == true
+        && Self.codexSupportsFlag(
+          "--ignore-rules", executableCommand: executableCommand, resuming: resuming)
+      let supportsOutputSchema =
+        codexOptions?.outputSchemaPath != nil
+        && Self.codexSupportsFlag(
+          "--output-schema", executableCommand: executableCommand, resuming: resuming)
+      var disabledMCPServers: [String] = []
+      if !supportsIgnoreUserConfig,
+        shouldDisableConfiguredCodexMCPServers(processEnvironment: effectiveProcessEnvironment)
       {
-        cmdParts.append("--ignore-user-config")
-      } else if shouldDisableConfiguredCodexMCPServers(
-        processEnvironment: effectiveProcessEnvironment)
-      {
-        let mcpServers = LoginShellRunner.getCodexMCPServerNames(
+        disabledMCPServers = LoginShellRunner.getCodexMCPServerNames(
           executableURL: codexExecutable!.executableURL
         )
-        for serverName in mcpServers {
-          cmdParts.append(contentsOf: ["--config", LoginShellRunner.shellEscape("mcp_servers.\(serverName).enabled=false")])
-        }
       }
-      cmdParts.append(contentsOf: ["-c", "rmcp_client=false", "-c", "web_search=disabled"])
-      for path in imagePaths {
-        cmdParts.append(contentsOf: ["--image", LoginShellRunner.shellEscape(path)])
-      }
-      cmdParts.append("--")
-      cmdParts.append(LoginShellRunner.shellEscape(prompt))
+      cmdParts = Self.buildCodexCommandParts(
+        executableCommand: executableCommand,
+        prompt: prompt,
+        imagePaths: imagePaths,
+        model: model,
+        reasoningEffort: reasoningEffort,
+        resumeSessionId: codexResumeSessionId,
+        configOverrides: codexConfigOverrides,
+        options: codexOptions,
+        supportsEphemeral: supportsEphemeral,
+        supportsIgnoreUserConfig: supportsIgnoreUserConfig,
+        supportsIgnoreRules: supportsIgnoreRules,
+        supportsOutputSchema: supportsOutputSchema,
+        disabledMCPServerNames: disabledMCPServers
+      )
     case .claude:
       cmdParts = Self.removingUnsupportedClaudeFlags(
         buildClaudeCommandParts(
@@ -1811,6 +1888,7 @@ struct ChatCLIProcessRunner {
         claudeInlineImages: claudeInlineImages,
         codexResumeSessionId: codexResumeSessionId,
         codexConfigOverrides: codexConfigOverrides,
+        codexOptions: codexOptions,
         processEnvironment: effectiveProcessEnvironment,
         hasRetriedInvalidTransport: hasRetriedInvalidTransport,
         hasRetriedExecutableResolution: true,
@@ -1843,6 +1921,7 @@ struct ChatCLIProcessRunner {
         claudeInlineImages: claudeInlineImages,
         codexResumeSessionId: codexResumeSessionId,
         codexConfigOverrides: codexConfigOverrides,
+        codexOptions: codexOptions,
         processEnvironment: fallback.environment,
         hasRetriedInvalidTransport: true,
         hasRetriedExecutableResolution: hasRetriedExecutableResolution,
