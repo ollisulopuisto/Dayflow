@@ -5,7 +5,7 @@
 	<key>ATSApplicationFontsPath</key>
 	<string>.</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.9.10</string>
+	<string>2.9.9</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -18,13 +18,26 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>151</string>
+	<string>182</string>
 	<key>DayflowBackendURL</key>
 	<string>$(DAYFLOW_BACKEND_URL)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>mac-studio.narwhal-tyrannosaurus.ts.net</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Dayflow uses Automation to focus or reopen your agent sessions in the terminal.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Dayflow listens while you talk to Flow about your plan. Audio is only used for that conversation.</string>
+	<string>Dayflow uses Automation to check browser privacy before screenshots and to manage agent sessions in the terminal.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Dayflow sends screenshot batches to your Mac Studio for scheduled local analysis.</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Dayflow uses screen access to create your timeline. Recordings stay on your Mac and you can pause or delete them anytime.</string>
 	<key>PHPostHogApiKey</key>
@@ -32,13 +45,11 @@
 	<key>SUAllowsAutomaticUpdates</key>
 	<true/>
 	<key>SUAutomaticallyUpdate</key>
-	<true/>
+	<false/>
 	<key>SUEnableAutomaticChecks</key>
-	<true/>
+	<false/>
 	<key>SUEnableInstallerLauncherService</key>
-	<true/>
-	<key>SUFeedURL</key>
-	<string>https://dayflow.so/appcast.xml</string>
+	<false/>
 	<key>SUPublicEDKey</key>
 	<string>lf33Kn/Gx26j9zfGtsNNc6Lk2QTBHyXkFxxwnsXmdYA=</string>
 	<key>SUScheduledCheckInterval</key>
