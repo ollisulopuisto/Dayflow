@@ -11,7 +11,6 @@ enum AppShortcutRegistry {
   static let quit = Binding(key: "q", modifiers: .command)
   static let hide = Binding(key: "h", modifiers: .command)
   static let hideOthers = Binding(key: "h", modifiers: [.command, .option])
-  static let resetOnboarding = Binding(key: "R", modifiers: [.command, .shift])
   static let settings = Binding(key: ",", modifiers: .command)
   static let zoomIn = Binding(key: "+", modifiers: .command)
   static let zoomOut = Binding(key: "-", modifiers: .command)
