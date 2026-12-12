@@ -4,6 +4,90 @@
     <title>Dayflow Updates</title>
     <language>en</language>
     <item>
+      <title>Version 2.9.10</title>
+      <pubDate>Fri, 04 Dec 2026 11:38:25 +0000</pubDate>
+      <enclosure url="https://github.com/JerryZLiu/Dayflow/releases/download/v2.9.10/Dayflow.dmg"
+                 sparkle:version="151"
+                 sparkle:shortVersionString="2.9.10"
+                 length="110435775"
+                 type="application/octet-stream"
+                 sparkle:edSignature="IiXRPfCJMclnAISqpAUbavp5Yi1AimqqXr6yFW5suKp9H9TRoWKQyzFo/Zl9BOz8xUJV09/VsF3m0mqbip5GBg=="/>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <releaseNotesLink>https://github.com/JerryZLiu/Dayflow/releases/tag/v2.9.10</releaseNotesLink>
+    </item>
+    <item>
+      <title>Version 2.9.9</title>
+      <pubDate>Tue, 01 Dec 2026 10:22:04 +0000</pubDate>
+      <enclosure url="https://github.com/JerryZLiu/Dayflow/releases/download/v2.9.9/Dayflow.dmg"
+                 sparkle:version="150"
+                 sparkle:shortVersionString="2.9.9"
+                 length="109955421"
+                 type="application/octet-stream"
+                 sparkle:edSignature="2FMQlOqfHfJhfZD1nnXeyyP5P7xlcdaHBhdmih6PhW05Io5Dns2cqorpJjJYQpcLRpEZInkC2EvK4l5O1fZmDw=="/>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <releaseNotesLink>https://github.com/JerryZLiu/Dayflow/releases/tag/v2.9.9</releaseNotesLink>
+    </item>
+    <item>
+      <title>Version 2.9.8</title>
+      <pubDate>Mon, 23 Nov 2026 08:33:55 +0000</pubDate>
+      <enclosure url="https://github.com/JerryZLiu/Dayflow/releases/download/v2.9.8/Dayflow.dmg"
+                 sparkle:version="149"
+                 sparkle:shortVersionString="2.9.8"
+                 length="109824403"
+                 type="application/octet-stream"
+                 sparkle:edSignature="dk69lhfenDnhoDS3HfTaV+9JUpeF93W8QaFB9tk3mtsUtxxlZWEsqokTTGktuA+xNaUqMKk53sDSCOJF1Nz6Ag=="/>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <releaseNotesLink>https://github.com/JerryZLiu/Dayflow/releases/tag/v2.9.8</releaseNotesLink>
+    </item>
+    <item>
+      <title>Version 2.9.6</title>
+      <pubDate>Sun, 22 Nov 2026 18:09:15 +0000</pubDate>
+      <enclosure url="https://github.com/JerryZLiu/Dayflow/releases/download/v2.9.6/Dayflow.dmg"
+                 sparkle:version="147"
+                 sparkle:shortVersionString="2.9.6"
+                 length="109811910"
+                 type="application/octet-stream"
+                 sparkle:edSignature="oqIDYn5H+ZVfHhkQRRn9/Kr5aAdPjqr2TiONhiV7u/Eo90AToj0lZiofg24u6u5T3Rqm18bEXzmnJCAnHDEeAA=="/>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <releaseNotesLink>https://github.com/JerryZLiu/Dayflow/releases/tag/v2.9.6</releaseNotesLink>
+    </item>
+    <item>
+      <title>Version 2.9.5</title>
+      <pubDate>Wed, 18 Nov 2026 09:10:40 +0000</pubDate>
+      <enclosure url="https://github.com/JerryZLiu/Dayflow/releases/download/v2.9.5/Dayflow.dmg"
+                 sparkle:version="146"
+                 sparkle:shortVersionString="2.9.5"
+                 length="109762507"
+                 type="application/octet-stream"
+                 sparkle:edSignature="exsoVI+xPmiMbvYw5Dm06QRIuYTrn37pObBWKbW5Z8bxz7iKxW+Ux5L4bg4GAcImv6UsD7Yrwd/eRs+65vblDw=="/>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <releaseNotesLink>https://github.com/JerryZLiu/Dayflow/releases/tag/v2.9.5</releaseNotesLink>
+    </item>
+    <item>
+      <title>Version 2.9.4</title>
+      <pubDate>Mon, 16 Nov 2026 10:43:51 +0000</pubDate>
+      <enclosure url="https://github.com/JerryZLiu/Dayflow/releases/download/v2.9.4/Dayflow.dmg"
+                 sparkle:version="145"
+                 sparkle:shortVersionString="2.9.4"
+                 length="109584332"
+                 type="application/octet-stream"
+                 sparkle:edSignature="1jvoOOtWExpBT/qzVLgDR7ZsWPe7I26kTknafxzZKS3BQl79tWaiaVp4kIrfZnTVVu7+lMvWbqBqhBfWUTaLDQ=="/>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <releaseNotesLink>https://github.com/JerryZLiu/Dayflow/releases/tag/v2.9.4</releaseNotesLink>
+    </item>
+    <item>
+      <title>Version 2.9.3</title>
+      <pubDate>Fri, 13 Nov 2026 11:45:18 +0000</pubDate>
+      <enclosure url="https://github.com/JerryZLiu/Dayflow/releases/download/v2.9.3/Dayflow.dmg"
+                 sparkle:version="144"
+                 sparkle:shortVersionString="2.9.3"
+                 length="109452727"
+                 type="application/octet-stream"
+                 sparkle:edSignature="Zh6rqNv5KyKfPjFWddVGrnEiW4y/m/GaAIm1OXXPZwJvDvsrGmLn7lMFAIl3KznZspqc90XhXV643BY0zzT0CQ=="/>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <releaseNotesLink>https://github.com/JerryZLiu/Dayflow/releases/tag/v2.9.3</releaseNotesLink>
+    </item>
+    <item>
       <title>Version 2.9.0</title>
       <pubDate>Tue, 10 Nov 2026 11:29:39 +0000</pubDate>
       <enclosure url="https://github.com/JerryZLiu/Dayflow/releases/download/v2.9.0/Dayflow.dmg"
