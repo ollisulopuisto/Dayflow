@@ -4,19 +4,30 @@ import XCTest
 @testable import Dayflow
 
 /// Pins the menu bar to the Selkeä menu rules: the Mac's order (app menu, File,
-/// Edit, View, the app's own menus, Window, Help) and one level of submenus at most.
+/// Edit, View, the app's own menus, Window, Help), one level of submenus at most,
+/// every command once, and every menu title translated.
 @MainActor
 final class MenuBarLayoutTests: XCTestCase {
+  /// Every title the app puts in the menu bar, as written in the code.
+  private static let menuStrings = [
+    "Check for Updates…", "Settings…", "Hide Dayflow", "Hide Others", "Show All",
+    "Quit Dayflow", "Search Timeline", "Zoom In Timeline", "Zoom Out Timeline", "Go",
+    "Go to Today", "Previous Day, Week or Month", "Next Day, Week or Month", "Recording",
+    "Pause Dayflow", "Until Resumed", "Resume Dayflow", "Open Recordings", "View Release Notes",
+    "Reset Onboarding…", "Reset onboarding?", "Reset and Quit", "Cancel",
+  ]
+
   /// The app's own translation, as the menu bar shows it.
   private func loc(_ key: String) -> String {
     Bundle.main.localizedString(forKey: key, value: nil, table: nil)
   }
 
+  /// The test host is the app, so its menu bar must be there. A missing menu bar
+  /// is a failure, not a reason to skip.
   private func topLevelItems() throws -> [NSMenuItem] {
     let items = NSApp.mainMenu?.items ?? []
-    guard items.count > 2 else {
-      throw XCTSkip("The test host has no main menu yet.")
-    }
+    XCTAssertGreaterThan(items.count, 2, "The test host has no menu bar")
+    guard items.count > 2 else { throw XCTestError(.failureWhileWaiting) }
     return items
   }
 
@@ -24,37 +35,69 @@ final class MenuBarLayoutTests: XCTestCase {
     items.firstIndex { $0.title == title || $0.submenu?.title == title }
   }
 
-  func testOwnMenusSitBetweenViewAndWindow() throws {
+  private func menu(_ title: String, in items: [NSMenuItem]) throws -> NSMenu {
+    let position = try XCTUnwrap(index(of: loc(title), in: items), "\(title) menu missing")
+    let menu = try XCTUnwrap(items[position].submenu)
+    menu.update()
+    return menu
+  }
+
+  private func item(_ title: String, in items: [NSMenuItem]) throws -> NSMenuItem {
+    var found: [NSMenuItem] = []
+    func collect(_ menu: NSMenu) {
+      menu.update()
+      for item in menu.items {
+        if item.title == loc(title) { found.append(item) }
+        if let submenu = item.submenu { collect(submenu) }
+      }
+    }
+    for item in items { if let submenu = item.submenu { collect(submenu) } }
+    XCTAssertEqual(found.count, 1, "\(title) should appear once")
+    return try XCTUnwrap(found.first, "\(title) missing")
+  }
+
+  private func menuIndex(containing title: String, in items: [NSMenuItem]) -> Int? {
+    items.firstIndex { top in
+      guard let submenu = top.submenu else { return false }
+      submenu.update()
+      return submenu.items.contains { $0.title == loc(title) }
+    }
+  }
+
+  func testMenuBarFollowsTheMacOrder() throws {
     let items = try topLevelItems()
-    let go = try XCTUnwrap(index(of: loc("Go"), in: items))
-    let recording = try XCTUnwrap(
-      index(of: loc("Recording"), in: items))
+    let app = try XCTUnwrap(menuIndex(containing: "Quit Dayflow", in: items), "app menu")
+    let edit = try XCTUnwrap(menuIndex(containing: "Search Timeline", in: items), "Edit menu")
+    let view = try XCTUnwrap(menuIndex(containing: "Zoom In Timeline", in: items), "View menu")
+    let go = try XCTUnwrap(index(of: loc("Go"), in: items), "Go menu")
+    let recording = try XCTUnwrap(index(of: loc("Recording"), in: items), "Recording menu")
     let window = try XCTUnwrap(
-      items.firstIndex { $0.submenu != nil && $0.submenu === NSApp.windowsMenu },
-      "Window menu missing")
+      items.firstIndex { $0.submenu != nil && $0.submenu === NSApp.windowsMenu }, "Window menu")
+    let help = try XCTUnwrap(
+      menuIndex(containing: "View Release Notes", in: items), "Help menu")
 
-    XCTAssertEqual(recording, go + 1, "Go comes right before Recording")
-    XCTAssertEqual(window, recording + 1, "Recording comes right before Window")
+    XCTAssertEqual(app, 0, "The app menu comes first")
+    XCTAssertEqual(edit, 2, "File sits between the app menu and Edit")
+    XCTAssertEqual(view, edit + 1, "View comes right after Edit")
+    XCTAssertEqual(go, view + 1, "Go comes right after View")
+    XCTAssertEqual(recording, go + 1, "Recording comes right after Go")
+    XCTAssertEqual(window, recording + 1, "Window comes right after Recording")
+    XCTAssertEqual(help, items.count - 1, "Help is the last menu")
+  }
 
-    // The menu right before Go is View, which holds the timeline zoom.
-    let zoomIn = loc("Zoom In Timeline")
-    let view = try XCTUnwrap(items[go - 1].submenu)
-    view.update()
-    XCTAssertTrue(view.items.contains { $0.title == zoomIn }, "View comes right before Go")
-
-    XCTAssertTrue(
-      items.last?.submenu === NSApp.helpMenu || items.last?.title == "Help",
-      "Help is the last menu")
+  func testViewShowsSectionsBeforeZoom() throws {
+    let items = try topLevelItems()
+    let view = try XCTUnwrap(items[try XCTUnwrap(menuIndex(containing: "Zoom In Timeline", in: items))].submenu)
+    let titles = view.items.map(\.title)
+    let timeline = try XCTUnwrap(titles.firstIndex(of: loc("Timeline")), "Timeline section")
+    let zoomIn = try XCTUnwrap(titles.firstIndex(of: loc("Zoom In Timeline")))
+    XCTAssertLessThan(timeline, zoomIn)
   }
 
   func testOwnMenusNestOneLevelAtMost() throws {
     let items = try topLevelItems()
     for title in ["Go", "Recording"] {
-      let localized = loc(title)
-      let position = try XCTUnwrap(index(of: localized, in: items), "\(title) menu missing")
-      let menu = try XCTUnwrap(items[position].submenu)
-      menu.update()
-      for item in menu.items {
+      for item in try menu(title, in: items).items {
         guard let submenu = item.submenu else { continue }
         submenu.update()
         XCTAssertFalse(
@@ -66,32 +109,68 @@ final class MenuBarLayoutTests: XCTestCase {
 
   func testEveryCommandAppearsOnce() throws {
     let items = try topLevelItems()
-    let commands = [
+    for command in [
       "Check for Updates…", "View Release Notes", "Reset Onboarding…", "Search Timeline",
       "Zoom In Timeline", "Zoom Out Timeline", "Go to Today", "Previous Day, Week or Month",
-      "Next Day, Week or Month", "Resume Dayflow", "Open Recordings",
-    ].map { loc($0) }
-
-    var titles: [String] = []
-    func collect(_ menu: NSMenu) {
-      menu.update()
-      for item in menu.items {
-        titles.append(item.title)
-        if let submenu = item.submenu { collect(submenu) }
-      }
-    }
-    for item in items { if let submenu = item.submenu { collect(submenu) } }
-
-    for command in commands {
-      XCTAssertEqual(titles.filter { $0 == command }.count, 1, "\(command) should appear once")
+      "Next Day, Week or Month", "Pause Dayflow", "Resume Dayflow", "Open Recordings",
+    ] {
+      _ = try item(command, in: items)
     }
   }
 
+  func testShortcuts() throws {
+    let items = try topLevelItems()
+    let notes = try item("View Release Notes", in: items)
+    XCTAssertEqual(notes.keyEquivalent.lowercased(), "n")
+    XCTAssertTrue(notes.keyEquivalentModifierMask.contains([.command, .shift]))
+
+    // Resetting onboarding quits the app, so no key reaches it by accident.
+    XCTAssertEqual(try item("Reset Onboarding…", in: items).keyEquivalent, "")
+  }
+
+  func testMenuStringsAreTranslatedInEveryLanguage() throws {
+    let languages = Bundle.main.localizations.filter { $0 != "en" && $0 != "Base" }
+    XCTAssertFalse(languages.isEmpty)
+    let missing = "\u{1}missing"
+    for language in languages {
+      let path = try XCTUnwrap(
+        Bundle.main.path(forResource: language, ofType: "lproj"), "\(language).lproj")
+      let bundle = try XCTUnwrap(Bundle(path: path))
+      for key in Self.menuStrings {
+        XCTAssertNotEqual(
+          bundle.localizedString(forKey: key, value: missing, table: nil), missing,
+          "\(key) has no \(language) translation")
+      }
+    }
+  }
+
+  func testRecordingCommandsFollowTheRecordingState() {
+    XCTAssertTrue(DayflowMenuCommands.canPause(.active))
+    XCTAssertFalse(DayflowMenuCommands.canResume(.active))
+
+    // While paused, a new length re-arms the pause without resuming capture.
+    for paused in [RecordingControlMode.pausedIndefinite, .pausedTimed(endTime: Date())] {
+      XCTAssertTrue(DayflowMenuCommands.canPause(paused))
+      XCTAssertTrue(DayflowMenuCommands.canResume(paused))
+    }
+
+    XCTAssertFalse(DayflowMenuCommands.canPause(.stopped))
+    XCTAssertTrue(DayflowMenuCommands.canResume(.stopped))
+  }
+
   func testPauseLengthsReadAsMenuItems() {
-    XCTAssertEqual(
-      DayflowMenuCommands.menuLabel(for: .indefinite),
-      loc("Until Resumed"))
+    XCTAssertEqual(DayflowMenuCommands.menuLabel(for: .indefinite), loc("Until Resumed"))
     XCTAssertFalse(DayflowMenuCommands.menuLabel(for: .timed(minutes: 15)).isEmpty)
+  }
+
+  func testResetConfirmationDefaultsToCancel() {
+    let alert = DayflowMenuCommands.makeResetOnboardingAlert()
+    XCTAssertEqual(alert.buttons.count, 2)
+    XCTAssertEqual(alert.buttons[0].title, loc("Cancel"))
+    XCTAssertEqual(alert.buttons[0].keyEquivalent, "\r")
+    XCTAssertEqual(alert.buttons[1].title, loc("Reset and Quit"))
+    XCTAssertEqual(alert.buttons[1].keyEquivalent, "")
+    XCTAssertTrue(alert.buttons[1].hasDestructiveAction)
   }
 
   func testResetOnboardingDoesNothingWhenCancelled() {

@@ -124,6 +124,7 @@ struct DayflowMenuCommands: Commands {
     CommandMenu("Recording") {
       let mode = RecordingControl.currentMode(appState: appState, pauseManager: pauseManager)
 
+      // While paused, picking a length re-arms the pause without resuming capture.
       Menu("Pause Dayflow") {
         ForEach(PausePresets.durations, id: \.analyticsValue) { duration in
           Button(Self.menuLabel(for: duration)) {
@@ -131,7 +132,7 @@ struct DayflowMenuCommands: Commands {
           }
         }
       }
-      .disabled(mode != .active)
+      .disabled(!Self.canPause(mode))
 
       Button("Resume Dayflow") {
         if PauseManager.shared.isPaused {
@@ -140,7 +141,7 @@ struct DayflowMenuCommands: Commands {
           RecordingControl.start(reason: "user_main_app_menu")
         }
       }
-      .disabled(mode == .active)
+      .disabled(!Self.canResume(mode))
 
       Divider()
 
@@ -187,7 +188,19 @@ struct DayflowMenuCommands: Commands {
     reset()
   }
 
-  @MainActor static func confirmResetOnboarding() -> Bool {
+  /// Pause works while recording and while paused (to change the length). A stopped
+  /// recorder is not paused, so the timer would start capture the person had turned off.
+  static func canPause(_ mode: RecordingControlMode) -> Bool {
+    mode != .stopped
+  }
+
+  static func canResume(_ mode: RecordingControlMode) -> Bool {
+    mode != .active
+  }
+
+  /// Cancel is the default button (Return) and the reset has no key, so a stray
+  /// Return cannot reset. Escape is mapped to Cancel in `confirmResetOnboarding`.
+  @MainActor static func makeResetOnboardingAlert() -> NSAlert {
     let alert = NSAlert()
     alert.alertStyle = .warning
     alert.messageText = String(localized: "Reset onboarding?")
@@ -195,10 +208,26 @@ struct DayflowMenuCommands: Commands {
       localized:
         "Dayflow quits and shows onboarding the next time you open it. Your recordings and timeline are kept."
     )
-    alert.addButton(withTitle: String(localized: "Reset and Quit"))
-    alert.addButton(withTitle: String(localized: "Cancel"))
+    let cancel = alert.addButton(withTitle: String(localized: "Cancel"))
+    cancel.keyEquivalent = "\r"
+    let reset = alert.addButton(withTitle: String(localized: "Reset and Quit"))
+    reset.keyEquivalent = ""
+    reset.hasDestructiveAction = true
+    return alert
+  }
+
+  @MainActor static func confirmResetOnboarding() -> Bool {
+    let alert = makeResetOnboardingAlert()
+    // AppKit gives Escape only to a button titled with its own English "Cancel",
+    // so map it here to keep it working under every interface language.
+    let escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+      guard event.keyCode == 53, event.window === alert.window else { return event }
+      alert.buttons.first?.performClick(nil)
+      return nil
+    }
+    defer { escape.map(NSEvent.removeMonitor) }
     NSApp.activate(ignoringOtherApps: true)
-    return alert.runModal() == .alertFirstButtonReturn
+    return alert.runModal() == .alertSecondButtonReturn
   }
 
   @MainActor static func resetOnboarding() {
