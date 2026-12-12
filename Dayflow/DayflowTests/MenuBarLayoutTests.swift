@@ -76,10 +76,18 @@ final class MenuBarLayoutTests: XCTestCase {
     XCTAssertEqual(menuIndex(containing: "Quit Dayflow", in: items), 0, titles(items))
   }
 
-  func testFileComesBeforeEdit() throws {
+  /// SwiftUI drops an empty File menu, and Dayflow has no file commands, so File
+  /// may be missing. When it is there, it sits between the app menu and Edit.
+  func testFileComesBeforeEditWhenPresent() throws {
     let items = try topLevelItems()
     let edit = try XCTUnwrap(menuIndex(containing: "Search Timeline", in: items), "Edit menu")
-    XCTAssertGreaterThanOrEqual(edit, 2, titles(items))
+    XCTAssertGreaterThanOrEqual(edit, 1, titles(items))
+    if let file = items.firstIndex(where: { $0.title == "File" || $0.submenu?.title == "File" }) {
+      XCTAssertEqual(file, 1, titles(items))
+      XCTAssertEqual(edit, 2, titles(items))
+    } else {
+      XCTAssertEqual(edit, 1, titles(items))
+    }
   }
 
   func testViewComesAfterEdit() throws {

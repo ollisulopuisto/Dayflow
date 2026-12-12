@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Changed
-- The menu bar follows the Selkeä menu rules: View holds the sections and timeline zoom, a new Go menu holds Today and the previous/next day, week or month, and a new Recording menu holds Pause Dayflow (with the pause lengths in a submenu), Resume Dayflow and Open Recordings. The Recording items are disabled, not hidden, when they cannot run. While paused, Pause Dayflow changes the pause length without resuming capture first. Every menu title is translated into all supported languages.
+- The menu bar follows the Selkeä menu rules (app menu, Edit, View, Go, Recording, Window, Help; there is no File menu because Dayflow has no file commands): View holds the sections and timeline zoom, a new Go menu holds Today and the previous/next day, week or month, and a new Recording menu holds Pause Dayflow (with the pause lengths in a submenu), Resume Dayflow and Open Recordings. The Recording items are disabled, not hidden, when they cannot run. While paused, Pause Dayflow changes the pause length without resuming capture first. Every menu title is translated into all supported languages.
 - View Release Notes appears once, in Help, with Shift-Command-N. Check for Updates… stays in the app menu, and the status-bar menu item now has the same ellipsis.
 - Reset Onboarding… moved from the app menu to Help. It now asks before it quits, with Cancel as the default button for Return and Escape, and Shift-Command-R no longer resets onboarding without warning.
 

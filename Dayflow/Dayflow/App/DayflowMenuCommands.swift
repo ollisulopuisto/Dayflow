@@ -46,7 +46,8 @@ struct DayflowMenuCommands: Commands {
       .keyboardShortcut(AppShortcutRegistry.quit.key, modifiers: AppShortcutRegistry.quit.modifiers)
     }
 
-    // MARK: File: Dayflow has one window, so no New Window.
+    // MARK: File: Dayflow has one window and no file commands, so no New Window.
+    // SwiftUI drops the then-empty File menu.
 
     CommandGroup(replacing: .newItem) {}
 
