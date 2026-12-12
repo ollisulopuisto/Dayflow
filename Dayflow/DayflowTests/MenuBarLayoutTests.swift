@@ -64,27 +64,47 @@ final class MenuBarLayoutTests: XCTestCase {
     }
   }
 
-  func testMenuBarFollowsTheMacOrder() throws {
+  // One claim per test: CI runs tests in parallel and its log shows only the
+  // names of failing tests, so the name has to say which rule broke.
+
+  private func titles(_ items: [NSMenuItem]) -> String {
+    items.map(\.title).joined(separator: ", ")
+  }
+
+  func testAppMenuComesFirst() throws {
     let items = try topLevelItems()
-    let app = try XCTUnwrap(menuIndex(containing: "Quit Dayflow", in: items), "app menu")
+    XCTAssertEqual(menuIndex(containing: "Quit Dayflow", in: items), 0, titles(items))
+  }
+
+  func testFileComesBeforeEdit() throws {
+    let items = try topLevelItems()
     let edit = try XCTUnwrap(menuIndex(containing: "Search Timeline", in: items), "Edit menu")
+    XCTAssertGreaterThanOrEqual(edit, 2, titles(items))
+  }
+
+  func testViewComesAfterEdit() throws {
+    let items = try topLevelItems()
+    let edit = try XCTUnwrap(menuIndex(containing: "Search Timeline", in: items), "Edit menu")
+    let view = try XCTUnwrap(menuIndex(containing: "Zoom In Timeline", in: items), "View menu")
+    XCTAssertGreaterThan(view, edit, titles(items))
+  }
+
+  func testGoAndRecordingSitBetweenViewAndWindow() throws {
+    let items = try topLevelItems()
     let view = try XCTUnwrap(menuIndex(containing: "Zoom In Timeline", in: items), "View menu")
     let go = try XCTUnwrap(index(of: loc("Go"), in: items), "Go menu")
     let recording = try XCTUnwrap(index(of: loc("Recording"), in: items), "Recording menu")
     let window = try XCTUnwrap(
       items.firstIndex { $0.submenu != nil && $0.submenu === NSApp.windowsMenu }, "Window menu")
-    let help = try XCTUnwrap(
-      menuIndex(containing: "View Release Notes", in: items), "Help menu")
+    XCTAssertEqual(go, view + 1, titles(items))
+    XCTAssertEqual(recording, go + 1, titles(items))
+    XCTAssertEqual(window, recording + 1, titles(items))
+  }
 
-    let titles = items.map(\.title).joined(separator: ", ")
-    XCTAssertEqual(app, 0, "The app menu comes first: \(titles)")
-    // File sits before Edit; a Format menu may sit between Edit and View.
-    XCTAssertGreaterThan(edit, app + 1, "File comes before Edit: \(titles)")
-    XCTAssertGreaterThan(view, edit, "View comes after Edit: \(titles)")
-    XCTAssertEqual(go, view + 1, "Go comes right after View: \(titles)")
-    XCTAssertEqual(recording, go + 1, "Recording comes right after Go: \(titles)")
-    XCTAssertEqual(window, recording + 1, "Window comes right after Recording: \(titles)")
-    XCTAssertEqual(help, items.count - 1, "Help is the last menu: \(titles)")
+  func testHelpIsLast() throws {
+    let items = try topLevelItems()
+    XCTAssertEqual(
+      menuIndex(containing: "View Release Notes", in: items), items.count - 1, titles(items))
   }
 
   func testViewShowsSectionsBeforeZoom() throws {
