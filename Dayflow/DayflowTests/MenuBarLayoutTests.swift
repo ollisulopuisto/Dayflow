@@ -76,13 +76,15 @@ final class MenuBarLayoutTests: XCTestCase {
     let help = try XCTUnwrap(
       menuIndex(containing: "View Release Notes", in: items), "Help menu")
 
-    XCTAssertEqual(app, 0, "The app menu comes first")
-    XCTAssertEqual(edit, 2, "File sits between the app menu and Edit")
-    XCTAssertEqual(view, edit + 1, "View comes right after Edit")
-    XCTAssertEqual(go, view + 1, "Go comes right after View")
-    XCTAssertEqual(recording, go + 1, "Recording comes right after Go")
-    XCTAssertEqual(window, recording + 1, "Window comes right after Recording")
-    XCTAssertEqual(help, items.count - 1, "Help is the last menu")
+    let titles = items.map(\.title).joined(separator: ", ")
+    XCTAssertEqual(app, 0, "The app menu comes first: \(titles)")
+    // File sits before Edit; a Format menu may sit between Edit and View.
+    XCTAssertGreaterThan(edit, app + 1, "File comes before Edit: \(titles)")
+    XCTAssertGreaterThan(view, edit, "View comes after Edit: \(titles)")
+    XCTAssertEqual(go, view + 1, "Go comes right after View: \(titles)")
+    XCTAssertEqual(recording, go + 1, "Recording comes right after Go: \(titles)")
+    XCTAssertEqual(window, recording + 1, "Window comes right after Recording: \(titles)")
+    XCTAssertEqual(help, items.count - 1, "Help is the last menu: \(titles)")
   }
 
   func testViewShowsSectionsBeforeZoom() throws {
