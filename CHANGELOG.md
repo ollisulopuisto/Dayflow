@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Changed
-- Month view search shows its hits: days with a match get an accent border and the matching time with a magnifying glass, other days fade, and a line above the grid gives the number of matching days or says nothing matched. When typing pauses, the matching days pulse once; Reduce Motion keeps the highlight without the pulse.
+- Month view search shows its hits: days with a match get an accent border and the matching time with a magnifying glass, other days fade, and a line above the grid gives the number of matching days or says nothing matched ("Searching…" until the current query's results arrive, so an earlier query's hits never show under a new one). When typing pauses, the matching days pulse once; Reduce Motion keeps the highlight without the pulse.
 - The menu bar follows the Selkeä menu rules (app menu, Edit, View, Go, Recording, Window, Help; there is no File menu because Dayflow has no file commands): View holds the sections and timeline zoom, a new Go menu holds Today and the previous/next day, week or month, and a new Recording menu holds Pause Dayflow (with the pause lengths in a submenu), Resume Dayflow and Open Recordings. The Recording items are disabled, not hidden, when they cannot run. While paused, Pause Dayflow changes the pause length without resuming capture first. Every menu title is translated into all supported languages.
 - View Release Notes appears once, in Help, with Shift-Command-N. Check for Updates… stays in the app menu, and the status-bar menu item now has the same ellipsis.
 - Reset Onboarding… moved from the app menu to Help. It now asks before it quits, with Cancel as the default button for Return and Escape, and Shift-Command-R no longer resets onboarding without warning.

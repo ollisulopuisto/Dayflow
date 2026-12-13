@@ -163,4 +163,54 @@ final class MonthTimelineSummaryTests: XCTestCase {
     XCTAssertEqual(result.matchingSeconds, 210)
     XCTAssertEqual(MonthSearchResult([:]).matchingDays, 0)
   }
+
+  func testSearchDisplayWaitsForTheCurrentQuerysResults() {
+    let november = TimelineMonthRange.containing(Date(timeIntervalSince1970: 1_794_744_000))
+    let december = TimelineMonthRange.containing(Date(timeIntervalSince1970: 1_797_336_000))
+    let foxHits = [
+      "2026-11-02": MonthDaySummary(
+        totalSeconds: 600, secondsByCategory: ["work": 600], matchingSecondsByCategory: ["work": 120])
+    ]
+    let noHits = ["2026-11-02": MonthDaySummary(totalSeconds: 600, secondsByCategory: ["work": 600])]
+
+    // No search: nothing about results.
+    XCTAssertEqual(
+      MonthSearchDisplay(
+        currentTerms: [], currentRange: november, loadedTerms: nil, loadedRange: nil,
+        summaries: noHits), .inactive)
+
+    // First search before its load finishes: loading, not "no matches".
+    let firstPending = MonthSearchDisplay(
+      currentTerms: ["fox"], currentRange: november, loadedTerms: [], loadedRange: november,
+      summaries: noHits)
+    XCTAssertEqual(firstPending, .loading)
+    XCTAssertFalse(firstPending.showsResults)
+
+    // The first query's results arrive.
+    XCTAssertEqual(
+      MonthSearchDisplay(
+        currentTerms: ["fox"], currentRange: november, loadedTerms: ["fox"],
+        loadedRange: november, summaries: foxHits),
+      .matches(MonthSearchResult(foxHits)))
+
+    // A second query with no hits, while its load is delayed: the fox hits must
+    // not show under it.
+    let secondPending = MonthSearchDisplay(
+      currentTerms: ["bear"], currentRange: november, loadedTerms: ["fox"],
+      loadedRange: november, summaries: foxHits)
+    XCTAssertEqual(secondPending, .loading)
+    XCTAssertFalse(secondPending.showsResults)
+
+    // The second load lands.
+    XCTAssertEqual(
+      MonthSearchDisplay(
+        currentTerms: ["bear"], currentRange: november, loadedTerms: ["bear"],
+        loadedRange: november, summaries: noHits), .noMatches)
+
+    // Same query, another month still loading: November's hits are not December's.
+    XCTAssertEqual(
+      MonthSearchDisplay(
+        currentTerms: ["fox"], currentRange: december, loadedTerms: ["fox"],
+        loadedRange: november, summaries: foxHits), .loading)
+  }
 }
