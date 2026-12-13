@@ -8,6 +8,59 @@ struct MonthDaySummary: Equatable {
   var secondsByCategory: [String: TimeInterval] = [:]
   var matchingSecondsByCategory: [String: TimeInterval] = [:]
   var firstMatchingIDByCategory: [String: String] = [:]
+
+  /// Seconds of this day that match the search, across categories.
+  var matchingSeconds: TimeInterval {
+    matchingSecondsByCategory.values.reduce(0, +)
+  }
+}
+
+/// What the month view may say about a search. Results are tied to the month and
+/// terms they were computed for, so a stale load never shows as the current one.
+enum MonthSearchDisplay: Equatable {
+  case inactive
+  case loading
+  case noMatches
+  case matches(MonthSearchResult)
+
+  init(
+    currentTerms: [String], currentRange: TimelineMonthRange,
+    loadedTerms: [String]?, loadedRange: TimelineMonthRange?,
+    summaries: [String: MonthDaySummary]
+  ) {
+    guard !currentTerms.isEmpty else {
+      self = .inactive
+      return
+    }
+    guard loadedTerms == currentTerms, loadedRange == currentRange else {
+      self = .loading
+      return
+    }
+    let result = MonthSearchResult(summaries)
+    self = result.matchingDays > 0 ? .matches(result) : .noMatches
+  }
+
+  var isSearching: Bool { self != .inactive }
+
+  /// Day highlights and bar dimming only follow results for the current query.
+  var showsResults: Bool {
+    switch self {
+    case .noMatches, .matches: return true
+    case .inactive, .loading: return false
+    }
+  }
+}
+
+/// What the month header says about a search: how many days match and for how long.
+struct MonthSearchResult: Equatable {
+  var matchingDays: Int
+  var matchingSeconds: TimeInterval
+
+  init(_ summaries: [String: MonthDaySummary]) {
+    let matching = summaries.values.filter { $0.matchingSeconds > 0 }
+    matchingDays = matching.count
+    matchingSeconds = matching.reduce(0) { $0 + $1.matchingSeconds }
+  }
 }
 
 enum MonthTimelineSummary {
@@ -131,6 +184,13 @@ struct MonthTimelineView: View {
 
   @EnvironmentObject private var categoryStore: CategoryStore
   @Environment(\.dayflowTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// Bumped once a search settles, so the matching days pulse once.
+  @State private var searchFlash = 0
+  @State private var flashedTerms: [String] = []
+  /// The month and search terms the current `summaries` were computed for.
+  @State private var loadedTerms: [String]?
+  @State private var loadedRange: TimelineMonthRange?
   @State private var summaries: [String: MonthDaySummary] = [:]
   @State private var activitiesByID: [String: TimelineActivity] = [:]
   @State private var loadGeneration = 0
@@ -174,9 +234,18 @@ struct MonthTimelineView: View {
     Set(categoryStore.categories.filter(\.isIdle).map { categoryFilterKey($0.name) })
   }
 
+  private var searchDisplay: MonthSearchDisplay {
+    MonthSearchDisplay(
+      currentTerms: TimelineSearch.terms(searchQuery), currentRange: monthRange,
+      loadedTerms: loadedTerms, loadedRange: loadedRange, summaries: summaries)
+  }
+
   var body: some View {
     let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
     VStack(spacing: 6) {
+      if searchDisplay.isSearching {
+        searchStatus(searchDisplay)
+      }
       HStack(spacing: 6) {
         ForEach(weekdayLabels, id: \.self) { label in
           Text(label)
@@ -218,6 +287,30 @@ struct MonthTimelineView: View {
     .onDisappear { loadTask?.cancel() }
   }
 
+  /// "Matching days: 5 · 3h 12m", that nothing matched, or that results are on their way.
+  private func searchStatus(_ display: MonthSearchDisplay) -> some View {
+    let found: Bool
+    if case .matches = display { found = true } else { found = false }
+    return HStack(spacing: 6) {
+      Image(systemName: "magnifyingglass")
+        .font(.system(size: 11, weight: .semibold))
+      switch display {
+      case .matches(let result):
+        Text(
+          "Matching days: \(result.matchingDays) · \(Self.durationText(result.matchingSeconds))")
+      case .noMatches:
+        Text("No matches this month")
+      case .loading, .inactive:
+        Text("Searching…")
+      }
+      Spacer(minLength: 0)
+    }
+    .font(.system(size: 12, weight: .medium))
+    .foregroundColor(found ? theme.accent : theme.textSecondary)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.updatesFrequently)
+  }
+
   private func date(forDay number: Int) -> Date {
     let cal = Self.calendar
     let day = cal.date(byAdding: .day, value: number - 1, to: firstDay) ?? firstDay
@@ -230,6 +323,10 @@ struct MonthTimelineView: View {
     let summary = summaries[key]
     let isSelected = key == DateFormatter.yyyyMMdd.string(from: selectedDate)
     let isFuture = MonthTimelineSummary.isFutureDay(date)
+    let matchingSeconds = summary?.matchingSeconds ?? 0
+    let display = searchDisplay
+    let showsResults = display.showsResults
+    let isMatch = showsResults && matchingSeconds > 0
 
     return Button {
       onSelectDay(date)
@@ -240,9 +337,20 @@ struct MonthTimelineView: View {
           .foregroundColor(theme.textPrimary)
         Spacer(minLength: 0)
         if let summary, summary.totalSeconds > 0 {
-          Text(Self.durationText(summary.totalSeconds))
-            .font(.system(size: 11))
-            .foregroundColor(theme.textSecondary)
+          if isMatch {
+            // The icon and the matching time twin the accent border, so the
+            // highlight does not rely on colour alone.
+            HStack(spacing: 3) {
+              Image(systemName: "magnifyingglass")
+              Text(Self.durationText(matchingSeconds))
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundColor(theme.accent)
+          } else {
+            Text(Self.durationText(summary.totalSeconds))
+              .font(.system(size: 11))
+              .foregroundColor(theme.textSecondary)
+          }
           categoryBar(summary, date: date).allowsHitTesting(false)
         }
       }
@@ -256,8 +364,23 @@ struct MonthTimelineView: View {
         RoundedRectangle(cornerRadius: 6, style: .continuous)
           .strokeBorder(theme.textPrimary.opacity(isSelected ? 0.4 : 0.1), lineWidth: 0.75)
       )
+      .overlay(
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+          .strokeBorder(theme.accent, lineWidth: 1.5)
+          .opacity(isMatch ? 1 : 0)
+      )
       .contentShape(Rectangle())
-      .opacity(isFuture ? 0.4 : 1)
+      .opacity(isFuture ? 0.4 : (showsResults && !isMatch ? 0.45 : 1))
+      .animation(.easeOut(duration: 0.14), value: isMatch)
+      .animation(.easeOut(duration: 0.14), value: showsResults)
+    }
+    .keyframeAnimator(initialValue: 1.0, trigger: searchFlash) { content, scale in
+      // Reduce Motion keeps the static highlight without the pulse.
+      content.scaleEffect(isMatch && !reduceMotion ? scale : 1)
+    } keyframes: { _ in
+      // One 600 ms pulse once the search settles: out quickly, back gently.
+      CubicKeyframe(1.05, duration: 0.18)
+      CubicKeyframe(1.0, duration: 0.42)
     }
     .buttonStyle(.plain)
     .overlay(alignment: .bottom) {
@@ -275,9 +398,16 @@ struct MonthTimelineView: View {
 
   private func categoryBar(_ summary: MonthDaySummary, date: Date) -> some View {
     MonthCategorySearchBar(
-      summary: summary, searchQuery: searchQuery, colorForKey: color(forCategoryKey:),
+      // Until this query's results arrive, the bar draws as if not searching.
+      summary: summary, searchQuery: searchDisplay.showsResults ? searchQuery : "",
+      colorForKey: color(forCategoryKey:),
       onSelectMatch: { id in
-        if let activity = activitiesByID[id] { onSelectMatch(date, activity) }
+        // A stale result could name an old query's match; open the day instead.
+        if searchDisplay.showsResults, let activity = activitiesByID[id] {
+          onSelectMatch(date, activity)
+        } else {
+          onSelectDay(date)
+        }
       },
       onSelectDay: { onSelectDay(date) }
     )
@@ -306,6 +436,8 @@ struct MonthTimelineView: View {
     let muted = mutedCategoryKeys
     let idle = idleKeys
     let searchTerms = TimelineSearch.terms(searchQuery)
+    if searchTerms.isEmpty { flashedTerms = [] }
+    let alreadyFlashed = flashedTerms
     loadTask = Task.detached(priority: .userInitiated) {
       let activities = TimelineActivityLoader.activities(in: range)
       let result = MonthTimelineSummary.summarize(
@@ -315,7 +447,19 @@ struct MonthTimelineView: View {
         guard generation == loadGeneration else { return }
         activitiesByID = Dictionary(activities.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         summaries = result
+        loadedTerms = searchTerms
+        loadedRange = range
         hasAnyActivities = !activities.isEmpty
+      }
+      // Pulse only once typing pauses, so each keystroke does not set it off,
+      // and only for a new query, not the minute refresh.
+      guard !searchTerms.isEmpty, searchTerms != alreadyFlashed else { return }
+      try? await Task.sleep(for: .milliseconds(350))
+      guard !Task.isCancelled else { return }
+      await MainActor.run {
+        guard generation == loadGeneration else { return }
+        flashedTerms = searchTerms
+        searchFlash += 1
       }
     }
   }
