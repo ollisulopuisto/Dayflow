@@ -147,4 +147,20 @@ final class MonthTimelineSummaryTests: XCTestCase {
     }
   }
 
+  func testSearchResultCountsOnlyDaysWithMatches() {
+    let summaries = [
+      "2026-11-02": MonthDaySummary(
+        totalSeconds: 600, secondsByCategory: ["work": 600],
+        matchingSecondsByCategory: ["work": 120, "personal": 60]),
+      "2026-11-03": MonthDaySummary(totalSeconds: 300, secondsByCategory: ["work": 300]),
+      "2026-11-04": MonthDaySummary(
+        totalSeconds: 200, secondsByCategory: ["work": 200],
+        matchingSecondsByCategory: ["work": 30]),
+    ]
+    XCTAssertEqual(summaries["2026-11-02"]?.matchingSeconds, 180)
+    let result = MonthSearchResult(summaries)
+    XCTAssertEqual(result.matchingDays, 2)
+    XCTAssertEqual(result.matchingSeconds, 210)
+    XCTAssertEqual(MonthSearchResult([:]).matchingDays, 0)
+  }
 }
