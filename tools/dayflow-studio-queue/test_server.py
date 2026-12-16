@@ -238,6 +238,52 @@ class JobLaneTests(unittest.TestCase):
             self.server.poll_running()
 
 
+class PollReadCacheTests(unittest.TestCase):
+    def test_throttled_job_is_not_read_but_is_read_when_due(self) -> None:
+        from unittest.mock import Mock, patch
+
+        server = load_server()
+        server.POLL_SECONDS = 60.0
+        job = make_job()
+        job["gpu_job_id"] = "gpu-1"
+        active = server.RUNNING / "job-1.json"
+        server.write_json(active, job)
+        gpu = Mock(return_value={"status": "pending"})
+        with patch.object(server, "gpu_call", gpu), patch.object(server.time, "monotonic") as clock:
+            clock.return_value = 1000.0
+            server.poll_running()
+            clock.return_value = 1059.0
+            original_read = Path.read_bytes
+            with patch.object(Path, "read_bytes", autospec=True, side_effect=original_read) as read:
+                server.poll_running()
+                read.assert_not_called()
+            self.assertEqual(gpu.call_count, 1)
+            clock.return_value = 1060.0
+            server.poll_running()
+            self.assertEqual(gpu.call_count, 2)
+
+    def test_cache_does_not_mask_file_replacement_or_removal(self) -> None:
+        from unittest.mock import Mock, patch
+
+        server = load_server()
+        server.POLL_SECONDS = 60.0
+        active = server.RUNNING / "job-1.json"
+        job = make_job()
+        job["gpu_job_id"] = "gpu-1"
+        server.write_json(active, job)
+        gpu = Mock(return_value={"status": "pending"})
+        with patch.object(server, "gpu_call", gpu), patch.object(server.time, "monotonic", return_value=1000.0):
+            server.poll_running()
+            job["gpu_job_id"] = "gpu-2"  # Same length, same path, still inside the throttle window.
+            server.write_json(active, job)
+            server.poll_running()
+            self.assertEqual([call.args[1] for call in gpu.call_args_list], ["/queue/jobs/gpu-1", "/queue/jobs/gpu-2"])
+            # A removed job need not retain an identity entry indefinitely.
+            active.unlink()
+            server.poll_running()
+            self.assertEqual(server.RUNNING_IDS, {})
+
+
 class ClockNormalisationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.server = load_server()

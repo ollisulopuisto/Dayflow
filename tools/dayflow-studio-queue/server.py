@@ -40,6 +40,8 @@ WINDOW_END = os.environ.get("DAYFLOW_WINDOW_END", "01:00")
 MAX_TOKENS = int(os.environ.get("DAYFLOW_MAX_TOKENS", "4096"))
 WORKER_LOCK = threading.Lock()
 POLLED_AT: dict[str, float] = {}
+# Cache only IDs read from fully parsed jobs on a previous poll.
+RUNNING_IDS: dict[Path, tuple[tuple[int, ...], str]] = {}
 PARSE_ATTEMPTS = 2
 # The worker stamps LAST_TICK on every loop. If it stops stamping (a hung HTTP call or a lost
 # thread), the watchdog exits the process and launchd (KeepAlive) starts it again.
@@ -372,9 +374,22 @@ def submit_pending() -> None:
         source.replace(RUNNING / source.name)
 
 
+def running_identity(path: Path) -> tuple[int, ...]:
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
 def poll_running() -> None:
+    global RUNNING_IDS
+    previous_ids, RUNNING_IDS = RUNNING_IDS, {}
     for active in sorted(RUNNING.glob("*.json")):
         try:
+            identity = running_identity(active)
+            cached = previous_ids.get(active)
+            if (cached and cached[0] == identity
+                    and time.monotonic() - POLLED_AT.get(cached[1], 0.0) < POLL_SECONDS):
+                RUNNING_IDS[active] = cached
+                continue
             raw = active.read_bytes()
         except OSError:
             continue
@@ -393,6 +408,11 @@ def poll_running() -> None:
         if time.monotonic() - POLLED_AT.get(gpu_id, 0.0) < POLL_SECONDS:
             continue
         POLLED_AT[gpu_id] = time.monotonic()
+        try:
+            if running_identity(active) == identity:
+                RUNNING_IDS[active] = (identity, gpu_id)
+        except OSError:
+            pass
         try:
             status = gpu_call("GET", f"/queue/jobs/{gpu_id}")
         except urllib.error.HTTPError as error:
