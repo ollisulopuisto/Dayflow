@@ -78,6 +78,7 @@ Configure these in the repository settings → Secrets and variables → Actions
 | `NOTARY_APPLE_ID` or `APPLE_ID` | Apple ID for notarization (NOTARY name wins) | Yes, one |
 | `NOTARY_APP_PASSWORD` or `APPLE_APP_PASSWORD` | App-specific password (NOTARY name wins) | Yes, one |
 | `NOTARY_TEAM_ID` | Apple Developer Team ID | No, defaults to `LWSR8T5392` |
+| `SPARKLE_PRIVATE_KEY` | Signs updates for the fork's own feed ([setup](#setting-up-the-update-key-once)) | To publish; drafts work without it |
 | `DAYFLOW_BACKEND_URL` | Backend URL injected into `Info.plist` | No (app won't connect without it) |
 | `POSTHOG_API_KEY` | PostHog analytics key injected into `Info.plist` | No |
 | `SENTRY_DSN` | Sentry crash-reporting DSN injected into `Info.plist` | No |
@@ -111,15 +112,42 @@ still available via `scripts/build_local.sh --unsigned` and is not a release.
 
 ## Sparkle auto-updates
 
-Sparkle update signatures (`sign_update` + EdDSA private key, appcast
-`docs/appcast.xml`) are **not** part of the CI release workflow yet. To publish
-a Sparkle-compatible update:
+Published builds update from the fork's own feed, one `appcast.xml` file on the
+[`appcast` release](https://github.com/ollisulopuisto/Dayflow/releases/tag/appcast).
+Do not delete that release: installed apps have its address built in.
 
-1. Build and sign the DMG locally using `scripts/release.sh`
-   (requires Sparkle CLI `sign_update` and the Ed25519 private key in your
-   Keychain).
-2. `scripts/release.sh` handles version bump, DMG build, Sparkle signing,
-   GitHub Release creation, appcast update, and tag push in one command.
+The committed `Info.plist` has no feed. The release workflow adds the feed address,
+the public key and a rising build number (`182.<run>.<attempt>`) with
+`scripts/ci/sparkle_feed.py`. The public key is worked out from the private one,
+so the two cannot drift apart.
+
+| How the build starts | GitHub release | Offered to installed apps |
+|---|---|---|
+| Manual run, `publish` off | Private draft | No |
+| Manual run, `publish` on | Public | Yes |
+| `v*` tag | Public | Yes |
+
+A build is offered only after its DMG downloads publicly, its signature matches the
+key in the app, and its build number is higher than the one in the feed. Apps check
+every hour, install without asking and relaunch.
+
+### Setting up the update key (once)
+
+Make the key on your own Mac. This puts it on the clipboard:
+
+```sh
+openssl rand -base64 32 | tr -d '\n' | pbcopy
+```
+
+Save it in your password manager, then paste it into a repository secret named
+`SPARKLE_PRIVATE_KEY`. Anyone with this key and your Developer ID certificate can
+ship an update to your Mac, and losing it means installing the next build by hand.
+
+Without the secret, draft builds still work but have no feed, and publishing stops
+before the build starts. Install the first build that has the feed by hand; later
+ones arrive by themselves.
+
+`docs/appcast.xml` and `scripts/release.sh` are upstream's. This fork does not use them.
 
 ## Manual release (alternative to CI)
 
@@ -136,10 +164,11 @@ credentials.
 
 ## Private manual builds
 
-Dispatch `Release macOS DMG` on merged `main` for an unpublished draft. It uses
+Dispatch `Release macOS DMG` on merged `main` with `publish` off (the default) for
+an unpublished draft. It uses
 the same required signing, notarization and checksum gates as a tagged release,
 but creates no public version tag or public release and never marks itself latest.
 Downloads include version, manual run number and arm64 architecture. Only the repository owner may dispatch or rerun this manual route. Draft GitHub
 links require repository write access: GitHub drafts are not a per-person privacy
 boundary, so any collaborators with write access can also see them. No Actions artifacts or caches are uploaded.
-Existing version-tag release behavior is unchanged.
+Turn `publish` on to release the build publicly and offer it to installed apps.

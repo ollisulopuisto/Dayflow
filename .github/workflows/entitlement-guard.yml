@@ -1,9 +1,14 @@
-name: Entitlement guard tests
+name: Release guard tests
 on:
   pull_request:
     paths:
       - 'scripts/ci/verify_entitlements.py'
       - 'scripts/ci/test_verify_entitlements.py'
+      - 'scripts/ci/sparkle_feed.py'
+      - 'scripts/ci/test_sparkle_feed.py'
+      - 'scripts/ci/test_upstream_merge_contract.py'
+      - 'Dayflow/Dayflow/Info.plist'
+      - '.github/workflows/release.yml'
       - '.github/workflows/entitlement-guard.yml'
 permissions:
   contents: read
@@ -15,3 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unit tests for the entitlement guard
         run: python3 scripts/ci/test_verify_entitlements.py -v
+      - name: Update feed and fork contract
+        run: |
+          python3 scripts/ci/test_sparkle_feed.py -v
+          python3 scripts/ci/test_upstream_merge_contract.py -v

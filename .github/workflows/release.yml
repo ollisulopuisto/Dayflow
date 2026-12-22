@@ -5,9 +5,20 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish this build and offer it to installed apps through the update feed'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
+
+# One release at a time, so two runs never race to replace the update feed.
+concurrency:
+  group: release-macos
+  cancel-in-progress: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -18,6 +29,8 @@ env:
   DERIVED_DATA: build
   # Background image for the DMG window (committed in the repo)
   DMG_BG: docs/assets/dmg-background.png
+  # Tag pushes always publish. A manual run publishes only when asked to.
+  PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
 
 jobs:
   build-and-release:
@@ -28,7 +41,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Manual builds are unpublished drafts from merged main, never a public tag.
+      # Manual builds come from merged main. They stay unpublished drafts unless
+      # the owner ticks `publish`.
       - name: Validate release ref
         run: |
           if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch ]]; then
@@ -77,6 +91,15 @@ jobs:
       - name: Native dummy-keychain transport smoke check
         run: python3 tests/manual/test_macos_keychain_transport.py -v
 
+      - name: Update feed guards
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          python3 scripts/ci/test_sparkle_feed.py
+          if [[ "$PUBLISH" = true ]]; then
+            python3 scripts/ci/sparkle_feed.py check-key
+          fi
+
       - name: Import code-signing certificate
         env:
           SIGNING_CERTIFICATE_P12: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
@@ -108,6 +131,20 @@ jobs:
           echo "SIGN_ID=$SIGN_ID" >> $GITHUB_ENV
 
       #-----------------------------------------------------------------------------
+      # The committed Info.plist has no update feed. Release builds get the fork's
+      # feed, the public half of SPARKLE_PRIVATE_KEY and a build number that rises
+      # with every run (182.<run>.<attempt>), which is what Sparkle compares.
+      #-----------------------------------------------------------------------------
+      - name: Stamp build number and update feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          BUILD_NUMBER=$(python3 scripts/ci/sparkle_feed.py stamp Dayflow/Dayflow/Info.plist \
+            --run-number "$GITHUB_RUN_NUMBER" --run-attempt "$GITHUB_RUN_ATTEMPT")
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+
+      #-----------------------------------------------------------------------------
       # Build the app with the Developer ID team and manual signing when a
       # certificate is available. The project defaults to the author's Personal
       # Team and automatic signing, which conflicts with Developer ID identities
@@ -127,6 +164,7 @@ jobs:
             -configuration "${{ env.CONFIG }}"
             -derivedDataPath "${{ env.DERIVED_DATA }}"
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
           )
           if [[ -n "${SIGN_ID:-}" ]]; then
             XCODE_ARGS+=(CODE_SIGN_IDENTITY="$SIGN_ID" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=LWSR8T5392 CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES)
@@ -151,6 +189,7 @@ jobs:
           test "$(lipo -archs "$APP_PATH/Contents/MacOS/${{ env.APP_NAME }}")" = arm64
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")
           test "$VERSION" = "$RELEASE_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Contents/Info.plist")" = "$BUILD_NUMBER"
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
             test "$GITHUB_REF" = "refs/tags/v$VERSION"
           fi
@@ -307,24 +346,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DRAFT_ARGS=(--draft=false)
-          if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch ]]; then
+          if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$PUBLISH" = true ]]; then
+            TAG="macos-v${RELEASE_VERSION}-manual.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+            DRAFT_ARGS=(--draft=false --latest --target "$GITHUB_SHA")
+          elif [[ "$GITHUB_EVENT_NAME" = workflow_dispatch ]]; then
             TAG="manual-dayflow-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             DRAFT_ARGS=(--draft --prerelease --latest=false --target "$GITHUB_SHA")
           else
             TAG="${GITHUB_REF#refs/tags/}"
           fi
-          TAG_NUM="${TAG#v}"
           TITLE="${{ env.APP_NAME }} $TAG"
           NOTES_FILE="$(mktemp)"
-          if [[ -f CHANGELOG.md ]]; then
-            # Try to extract the section for this version from CHANGELOG.md
-            sed -n "/^## .*${TAG_NUM//./\\.}/,/^## /p" CHANGELOG.md 2>/dev/null | sed '$d' > "$NOTES_FILE" || true
-            if [[ ! -s "$NOTES_FILE" ]]; then
-              echo "See CHANGELOG.md for full details." > "$NOTES_FILE"
-            fi
-          else
-            echo "See CHANGELOG.md for full details." > "$NOTES_FILE"
+          # A manual build carries the unreleased changes; a tag is its own version.
+          NOTES_ARGS=(--version "$RELEASE_VERSION")
+          if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch ]]; then
+            NOTES_ARGS+=(--unreleased)
           fi
+          python3 scripts/ci/sparkle_feed.py notes CHANGELOG.md "${NOTES_ARGS[@]}" > "$NOTES_FILE"
           gh release create "$TAG" "${{ env.DMG_NAME }}" "${{ env.DMG_NAME }}.sha256" \
             --title "$TITLE" \
             --notes-file "$NOTES_FILE" \
@@ -332,9 +370,57 @@ jobs:
           rm -f "$NOTES_FILE"
           ASSET_URL=$(gh release view "$TAG" --json assets -q \
             ".assets[] | select(.name==\"${{ env.DMG_NAME }}\").url" 2>/dev/null || true)
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "asset_url=$ASSET_URL" >> $GITHUB_OUTPUT
           echo "release_url=$(gh release view "$TAG" --json url -q .url)" >> $GITHUB_OUTPUT
           echo "Created release: $TAG"
+
+      #-----------------------------------------------------------------------------
+      # Offer the published DMG to installed apps. The feed is a single file on the
+      # `appcast` release. It is replaced only after the DMG downloads publicly,
+      # byte for byte, and its signature matches the key inside the built app.
+      #-----------------------------------------------------------------------------
+      - name: Publish update feed
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/$GITHUB_REPOSITORY/releases"
+          DMG_URL="$BASE_URL/download/$TAG/$DMG_NAME"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/public.dmg" "$DMG_URL"
+          cmp "$RUNNER_TEMP/public.dmg" "$DMG_NAME"
+
+          SIGN_UPDATE=$(find "$DERIVED_DATA/SourcePackages/artifacts" -type f \
+            -path '*/bin/sign_update' | head -1)
+          test -x "$SIGN_UPDATE"
+          SIGNATURE=$(printf '%s\n' "$SPARKLE_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - -p "$DMG_NAME")
+
+          mkdir -p "$RUNNER_TEMP/feed"
+          FEED_EXISTS=false
+          PREVIOUS=()
+          if gh release view appcast --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download appcast --repo "$GITHUB_REPOSITORY" --pattern appcast.xml \
+              --output "$RUNNER_TEMP/previous.xml"
+            PREVIOUS=(--previous "$RUNNER_TEMP/previous.xml")
+            FEED_EXISTS=true
+          fi
+          python3 scripts/ci/sparkle_feed.py appcast \
+            --app-plist "$DERIVED_DATA/Build/Products/$CONFIG/$APP_NAME.app/Contents/Info.plist" \
+            --dmg "$DMG_NAME" --signature "$SIGNATURE" --url "$DMG_URL" \
+            --notes-url "$BASE_URL/tag/$TAG" --out "$RUNNER_TEMP/feed/appcast.xml" \
+            ${PREVIOUS[@]+"${PREVIOUS[@]}"}
+
+          if [[ "$FEED_EXISTS" = true ]]; then
+            gh release upload appcast "$RUNNER_TEMP/feed/appcast.xml" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create appcast "$RUNNER_TEMP/feed/appcast.xml" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --latest=false --title "Dayflow update feed" \
+              --notes "Holds appcast.xml, which installed apps read to find updates. Do not delete."
+          fi
+          echo "Update feed now offers build $BUILD_NUMBER."
 
       #-----------------------------------------------------------------------------
       # Upload dSYM to Sentry (optional) for crash symbolication.

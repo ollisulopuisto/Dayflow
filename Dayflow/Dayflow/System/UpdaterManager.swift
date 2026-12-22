@@ -38,6 +38,18 @@ final class UpdaterManager: NSObject, ObservableObject {
 
   private let logger = Logger(subsystem: "com.dayflow.app", category: "sparkle")
 
+  /// Only release builds carry an update feed; the release workflow adds it to
+  /// Info.plist. Local, test and upstream-rebuild builds have none and never update.
+  static let feedURLString = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String
+
+  var canCheckForUpdates: Bool { Self.feedURLString != nil }
+
+  /// The feed parameters below are for upstream's own server. The fork's feed is
+  /// a plain file on GitHub, which has no use for an analytics ID.
+  nonisolated static func sendsFeedParameters(to feed: String?) -> Bool {
+    feed.flatMap(URL.init(string:))?.host == "dayflow.so"
+  }
+
   private override init() {
     super.init()
 
@@ -56,6 +68,10 @@ final class UpdaterManager: NSObject, ObservableObject {
     #if DEBUG
       print("[Sparkle] Off in Debug builds")
     #else
+      guard canCheckForUpdates else {
+        print("[Sparkle] Off: this build has no update feed")
+        return
+      }
       do {
         try updater.start()
         print("[Sparkle] updater.start() OK")
@@ -73,6 +89,10 @@ final class UpdaterManager: NSObject, ObservableObject {
     #if DEBUG
       statusText = "Updates are off in Debug builds"
     #else
+      guard canCheckForUpdates else {
+        statusText = "This build has no update feed"
+        return
+      }
       isChecking = true
       statusText = "Checking…"
       track(
@@ -97,6 +117,9 @@ extension UpdaterManager: SPUUpdaterDelegate {
     for updater: SPUUpdater,
     sendingSystemProfile sendingProfile: Bool
   ) -> [[String: String]] {
+    let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String
+    guard Self.sendsFeedParameters(to: feed) else { return [] }
+
     var parameters: [[String: String]] = [
       [
         "key": "analytics_opt_in",
