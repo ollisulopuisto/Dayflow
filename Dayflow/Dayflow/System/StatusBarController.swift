@@ -117,7 +117,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     menu.addItem(
       actionItem(String(localized: "Open Dayflow"), #selector(openDayflow), symbol: "macwindow"))
     menu.addItem(actionItem(String(localized: "Open Recordings"), #selector(openRecordingsFolder)))
-    menu.addItem(actionItem(String(localized: "Check for Updates…"), #selector(checkForUpdates)))
+    let updates = actionItem(String(localized: "Check for Updates…"), #selector(checkForUpdates))
+    // Without an update feed there is nothing to check; no action greys the item out.
+    if !UpdaterManager.shared.canCheckForUpdates { updates.action = nil }
+    menu.addItem(updates)
     menu.addItem(.separator())
     menu.addItem(
       actionItem(

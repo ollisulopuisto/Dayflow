@@ -28,8 +28,9 @@ The app target supports macOS 14 or later. This fork's release workflow builds
 
 Release builds require Developer ID signing, Apple notarization and a stapled
 DMG ticket. Use a build from this fork deliberately; do not assume the upstream
-app's automatic update feed will keep it current. CI release delivery does not
-publish a Sparkle appcast. See [release instructions](docs/RELEASE.md).
+app's automatic update feed will keep it current. Published release builds update
+themselves from this fork's own feed; draft and local builds do not offer updates
+to anyone. See [release instructions](docs/RELEASE.md).
 
 ## What it does
 

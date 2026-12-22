@@ -17,6 +17,7 @@ struct DayflowMenuCommands: Commands {
       Button("Check for Updates…") {
         updaterManager.checkForUpdates(showUI: true)
       }
+      .disabled(!updaterManager.canCheckForUpdates)
     }
 
     CommandGroup(replacing: .appSettings) {
