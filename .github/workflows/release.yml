@@ -355,18 +355,14 @@ jobs:
           else
             TAG="${GITHUB_REF#refs/tags/}"
           fi
-          TAG_NUM="${TAG#v}"
           TITLE="${{ env.APP_NAME }} $TAG"
           NOTES_FILE="$(mktemp)"
-          if [[ -f CHANGELOG.md ]]; then
-            # Try to extract the section for this version from CHANGELOG.md
-            sed -n "/^## .*${TAG_NUM//./\\.}/,/^## /p" CHANGELOG.md 2>/dev/null | sed '$d' > "$NOTES_FILE" || true
-            if [[ ! -s "$NOTES_FILE" ]]; then
-              echo "See CHANGELOG.md for full details." > "$NOTES_FILE"
-            fi
-          else
-            echo "See CHANGELOG.md for full details." > "$NOTES_FILE"
+          # A manual build carries the unreleased changes; a tag is its own version.
+          NOTES_ARGS=(--version "$RELEASE_VERSION")
+          if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch ]]; then
+            NOTES_ARGS+=(--unreleased)
           fi
+          python3 scripts/ci/sparkle_feed.py notes CHANGELOG.md "${NOTES_ARGS[@]}" > "$NOTES_FILE"
           gh release create "$TAG" "${{ env.DMG_NAME }}" "${{ env.DMG_NAME }}.sha256" \
             --title "$TITLE" \
             --notes-file "$NOTES_FILE" \

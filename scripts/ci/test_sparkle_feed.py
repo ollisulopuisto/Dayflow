@@ -142,12 +142,33 @@ class AppcastTests(unittest.TestCase):
         self.assertIn(b"182.65.1", self.make(previous=previous))
 
 
+class ReleaseNotesTests(unittest.TestCase):
+    CHANGELOG = "# Changelog\n\n## [Unreleased]\n\n### Added\n- New\n\n## [2.9.9] - 2026-11-25\n- Nine\n\n## [2.9] - 2026-01-01\n- Last\n"
+
+    def test_manual_build_shows_unreleased_changes(self):
+        self.assertEqual(
+            feed.release_notes(self.CHANGELOG, "2.9.9", unreleased=True), "### Added\n- New")
+
+    def test_manual_build_right_after_a_release_shows_that_version(self):
+        empty = self.CHANGELOG.replace("### Added\n- New\n", "")
+        self.assertEqual(feed.release_notes(empty, "2.9.9", unreleased=True), "- Nine")
+
+    def test_tag_shows_exactly_its_own_version(self):
+        self.assertEqual(feed.release_notes(self.CHANGELOG, "2.9.9"), "- Nine")
+        self.assertEqual(feed.release_notes(self.CHANGELOG, "2.9"), "- Last")
+        self.assertIn("See CHANGELOG.md", feed.release_notes(self.CHANGELOG, "9.9.9"))
+
+
 class ReleaseWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.text = (ROOT / ".github/workflows/release.yml").read_text()
 
     def test_publishing_is_opt_in(self):
         self.assertRegex(self.text, r"publish:\n(?:\s+.*\n)*?\s+default: false")
+
+    def test_notes_are_looked_up_by_version_not_by_tag(self):
+        self.assertIn('NOTES_ARGS=(--version "$RELEASE_VERSION")', self.text)
+        self.assertNotIn("TAG_NUM", self.text)
 
     def test_feed_goes_live_after_the_public_download_is_checked(self):
         order = [self.text.index(needle) for needle in (

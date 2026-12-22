@@ -199,6 +199,18 @@ def appcast(app_plist, dmg_path, signature, url, notes_url, previous=None):
     return ET.tostring(rss, encoding="utf-8", xml_declaration=True) + b"\n"
 
 
+def release_notes(changelog, version, unreleased=False):
+    """The changelog section for this build, by exact heading, without the heading."""
+    sections = {}
+    for section in re.split(r"^## ", changelog, flags=re.MULTILINE)[1:]:
+        heading, _, body = section.partition("\n")
+        name = re.match(r"\[([^\]]+)\]", heading)
+        if name:
+            sections.setdefault(name.group(1), body.strip())
+    notes = (sections.get("Unreleased") if unreleased else None) or sections.get(version)
+    return notes or "See CHANGELOG.md for full details."
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -207,6 +219,10 @@ def main(argv):
     stamping.add_argument("--run-number", required=True)
     stamping.add_argument("--run-attempt", required=True)
     commands.add_parser("check-key", help="stop unless SPARKLE_PRIVATE_KEY is usable")
+    notes = commands.add_parser("notes", help="print the release notes for this build")
+    notes.add_argument("changelog")
+    notes.add_argument("--version", required=True)
+    notes.add_argument("--unreleased", action="store_true")
     feed = commands.add_parser("appcast")
     for name in ("app-plist", "dmg", "signature", "url", "notes-url", "out"):
         feed.add_argument(f"--{name}", required=True)
@@ -215,6 +231,9 @@ def main(argv):
 
     if options.command == "check-key":
         print("Update key OK; public key", base64.b64encode(public_key(private_seed())).decode())
+    elif options.command == "notes":
+        print(release_notes(
+            pathlib.Path(options.changelog).read_text(), options.version, options.unreleased))
     elif options.command == "stamp":
         base = plistlib.loads(pathlib.Path(options.plist).read_bytes())["CFBundleVersion"]
         build = build_number(base, options.run_number, options.run_attempt)
