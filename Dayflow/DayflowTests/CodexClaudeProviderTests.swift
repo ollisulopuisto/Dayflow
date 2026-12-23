@@ -2,6 +2,33 @@ import XCTest
 
 @testable import Dayflow
 
+/// New cards against one existing card. `missing` is the reported gap, nil when they cover it.
+/// Every provider must agree on these.
+let coverageChecks:
+  [(input: (String, String), output: [(String, String)], missing: String?)] = [
+    // Split into two or three.
+    (("9:00 AM", "10:00 AM"), [("9:00 AM", "9:30 AM"), ("9:30 AM", "10:00 AM")], nil),
+    (
+      ("9:00 AM", "10:00 AM"),
+      [("9:40 AM", "10:00 AM"), ("9:00 AM", "9:20 AM"), ("9:20 AM", "9:40 AM")], nil
+    ),
+    // Up to three minutes short at the end or in the middle.
+    (("9:00 AM", "10:00 AM"), [("9:00 AM", "9:57 AM")], nil),
+    (("9:00 AM", "10:00 AM"), [("9:00 AM", "9:30 AM"), ("9:33 AM", "10:00 AM")], nil),
+    // Across midnight.
+    (("11:50 PM", "12:20 AM"), [("11:50 PM", "12:05 AM"), ("12:05 AM", "12:20 AM")], nil),
+    (("12:05 AM", "12:20 AM"), [("11:50 PM", "12:20 AM")], nil),
+    // Really missing.
+    (("9:00 AM", "10:00 AM"), [("9:00 AM", "9:56 AM")], "9:56 AM-10:00 AM"),
+    (("9:00 AM", "10:00 AM"), [("9:00 AM", "9:30 AM")], "9:30 AM-10:00 AM"),
+    (
+      ("9:00 AM", "10:00 AM"), [("9:00 AM", "9:20 AM"), ("9:40 AM", "10:00 AM")],
+      "9:20 AM-9:40 AM"
+    ),
+    (("9:00 AM", "10:00 AM"), [("9:00 AM", "9:00 AM")], "9:00 AM-10:00 AM"),
+    (("9:00 AM", "10:00 AM"), [], "9:00 AM-10:00 AM"),
+  ]
+
 final class CodexClaudeProviderTests: XCTestCase {
   private let runner = ChatCLIProcessRunner()
   private let claudeProvider = ClaudeProvider()
@@ -23,16 +50,30 @@ final class CodexClaudeProviderTests: XCTestCase {
     )
   }
 
-  func testReasoningEffortEscapingPreventsCommandInjection() {
-    let maliciousEffort = "medium' && touch /tmp/pwned #"
-    let escaped = LoginShellRunner.shellEscape("model_reasoning_effort=\(maliciousEffort)")
-    XCTAssertEqual(escaped, "'model_reasoning_effort=medium'\\'' && touch /tmp/pwned #'")
-  }
+  /// The parts become one shell command, so a value must not be able to end its own quotes.
+  func testCodexCommandQuotesEveryValue() {
+    let parts = ChatCLIProcessRunner.buildCodexCommandParts(
+      executableCommand: "codex",
+      prompt: "hello",
+      model: "m'; touch /tmp/a #",
+      reasoningEffort: "low'; touch /tmp/b #",
+      options: CodexCLIExecutionOptions(
+        webSearch: "live'; touch /tmp/c #", sandbox: "read-only'; touch /tmp/d #"),
+      supportsIgnoreUserConfig: false,
+      disabledMCPServerNames: ["my server'; touch /tmp/e #"]
+    )
 
-  func testMCPServerDisablingEscapingPreventsCommandInjection() {
-    let maliciousServer = "server' && touch /tmp/pwned #"
-    let escaped = LoginShellRunner.shellEscape("mcp_servers.\(maliciousServer).enabled=false")
-    XCTAssertEqual(escaped, "'mcp_servers.server'\\'' && touch /tmp/pwned #.enabled=false'")
+    for (flag, value) in [
+      ("-m", #"'m'\''; touch /tmp/a #'"#),
+      ("-c", #"'model_reasoning_effort=low'\''; touch /tmp/b #'"#),
+      ("-c", #"'web_search=live'\''; touch /tmp/c #'"#),
+      ("-s", #"'read-only'\''; touch /tmp/d #'"#),
+      ("--config", #"'mcp_servers.my server'\''; touch /tmp/e #.enabled=false'"#),
+    ] {
+      XCTAssertTrue(
+        zip(parts, parts.dropFirst()).contains { $0 == flag && $1 == value },
+        "missing \(flag) \(value) in \(parts)")
+    }
   }
 
   func testClaudeStreamingResumeKeepsExplicitEffort() {
@@ -120,16 +161,18 @@ final class CodexClaudeProviderTests: XCTestCase {
     XCTAssertTrue(result.isValid)
   }
 
-  func testValidateTimeCoverageSafetyCapExhaustionReturnsError() {
-    let existingCards = [card(start: "9:00 AM", end: "10:00 AM", title: "Input Card")]
-    let generatedCards = [card(start: "9:00 AM", end: "9:00 AM", title: "Non Progressing Card")]
-
-    let result = claudeProvider.validateTimeCoverage(
-      existingCards: existingCards,
-      newCards: generatedCards
-    )
-
-    XCTAssertFalse(result.isValid)
+  func testCardCoverageAcceptsSplitsAndSmallShortfallsOnly() {
+    for check in coverageChecks {
+      let result = claudeProvider.validateTimeCoverage(
+        existingCards: [card(start: check.input.0, end: check.input.1, title: "Existing")],
+        newCards: check.output.map { card(start: $0.0, end: $0.1, title: "New") })
+      XCTAssertEqual(result.isValid, check.missing == nil, "\(check)")
+      if let missing = check.missing {
+        XCTAssertTrue(
+          result.error?.hasPrefix("Missing coverage for time segments: \(missing)") ?? false,
+          "\(result.error ?? "no error") for \(check)")
+      }
+    }
   }
 
   func testLegacyCardCoverageAllowsThreeMinutesOfBoundaryDrift() {
@@ -200,12 +243,21 @@ final class CodexClaudeProviderTests: XCTestCase {
   }
 
   func testLegacyTranscriptionValidationRejectsDriftBeyondTwoSeconds() {
-    let segments = [
-      segment(start: "00:00:03", end: "00:00:30", description: "First"),
-      segment(start: "00:00:30", end: "00:00:57", description: "Second"),
-    ]
-
-    XCTAssertNotNil(claudeProvider.validateSegments(segments, duration: 60))
+    // One fault at a time, so each rule is needed to catch its own.
+    for (first, second, message) in [
+      (("00:00:03", "00:00:30"), ("00:00:30", "00:01:00"), "First segment must start"),
+      (("00:00:00", "00:00:30"), ("00:00:30", "00:00:57"), "Last segment must end"),
+      (("00:00:00", "00:00:30"), ("00:00:33", "00:01:00"), "Gap detected"),
+      (("00:00:00", "00:00:30"), ("00:00:27", "00:01:00"), "Overlap detected"),
+      (("00:00:00", "00:00:30"), ("00:00:30", "00:01:03"), "Segment out of bounds"),
+    ] {
+      let error = claudeProvider.validateSegments(
+        [
+          segment(start: first.0, end: first.1, description: "First"),
+          segment(start: second.0, end: second.1, description: "Second"),
+        ], duration: 60)
+      XCTAssertTrue(error?.hasPrefix(message) ?? false, "\(error ?? "nil"), expected \(message)")
+    }
   }
 
   func testLegacyTranscriptionValidationDoesNotRejectEmptyDescriptions() {

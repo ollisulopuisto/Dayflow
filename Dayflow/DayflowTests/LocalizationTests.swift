@@ -65,14 +65,14 @@ final class LocalizationTests: XCTestCase {
       StorageLimitOption(id: 1, label: "2 Go", bytes: 2_000_000_000).shortLabel, 2.formatted())
   }
 
-  func testInternalLabelsRemainStableAcrossInterfaceLanguages() {
+  func testInternalLabelsAreFixedEnglish() {
     XCTAssertEqual(LLMProviderID.local.providerLabel, "local")
     XCTAssertEqual(DashboardChatProvider.gemini.runtimeLabel, "gemini_function_calling")
     XCTAssertEqual(DashboardChatTurnRole.user.promptLabel, "User")
     XCTAssertEqual(DashboardChatTurnRole.assistant.promptLabel, "Assistant")
   }
 
-  func testLocalizedInterfaceDoesNotChangeWireTimeParsing() {
+  func testStoredClockTimesAreParsedInTheirFixedFormat() {
     XCTAssertEqual(parseTimeHMMA(timeString: "9:30 AM"), 570)
     XCTAssertEqual(parseTimeHMMA(timeString: "11:59 PM"), 1439)
   }

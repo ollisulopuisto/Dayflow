@@ -398,12 +398,17 @@ struct ChatCLIProcessRunner {
         cmdParts.append("--ephemeral")
       }
     }
-    if let model = model { cmdParts.append(contentsOf: ["-m", model]) }
+    // The parts are joined into one shell command, so every value is quoted.
+    if let model = model {
+      cmdParts.append(contentsOf: ["-m", LoginShellRunner.shellEscape(model)])
+    }
     if let effort = reasoningEffort {
-      cmdParts.append(contentsOf: ["-c", "model_reasoning_effort=\(effort)"])
+      cmdParts.append(contentsOf: [
+        "-c", LoginShellRunner.shellEscape("model_reasoning_effort=\(effort)"),
+      ])
     }
     if let sandbox = options?.sandbox, !sandbox.isEmpty {
-      cmdParts.append(contentsOf: ["-s", sandbox])
+      cmdParts.append(contentsOf: ["-s", LoginShellRunner.shellEscape(sandbox)])
     }
     if let schemaPath = options?.outputSchemaPath, !schemaPath.isEmpty, supportsOutputSchema {
       cmdParts.append(contentsOf: ["--output-schema", LoginShellRunner.shellEscape(schemaPath)])
@@ -415,7 +420,9 @@ struct ChatCLIProcessRunner {
       cmdParts.append("--ignore-user-config")
     } else {
       for serverName in disabledMCPServerNames {
-        cmdParts.append(contentsOf: ["--config", "mcp_servers.\(serverName).enabled=false"])
+        cmdParts.append(contentsOf: [
+          "--config", LoginShellRunner.shellEscape("mcp_servers.\(serverName).enabled=false"),
+        ])
       }
     }
     if options?.ignoreRules == true, supportsIgnoreRules {
@@ -425,7 +432,9 @@ struct ChatCLIProcessRunner {
     // Don't pass `-c rmcp_client=false` here: Codex 0.175 removed that setting and now
     // rejects any unknown `-c` key, which failed every run. The user's MCP servers are
     // already kept out by `--ignore-user-config` or the per-server flags above.
-    cmdParts.append(contentsOf: ["-c", "web_search=\(webSearchMode)"])
+    cmdParts.append(contentsOf: [
+      "-c", LoginShellRunner.shellEscape("web_search=\(webSearchMode)"),
+    ])
     for path in imagePaths {
       cmdParts.append(contentsOf: ["--image", LoginShellRunner.shellEscape(path)])
     }

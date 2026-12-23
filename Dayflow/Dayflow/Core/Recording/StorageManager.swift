@@ -234,12 +234,16 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
   var checkpointTimer: DispatchSourceTimer?
   var backupTimer: DispatchSourceTimer?
 
-  init() {
-    UserDefaultsMigrator.migrateIfNeeded()
-    StoragePathMigrator.migrateIfNeeded()
+  /// Pass a directory to keep everything in it, as tests do so they never touch the user's
+  /// timeline. Such a store runs no migrations of old files and no scheduled housekeeping.
+  init(directory: URL? = nil) {
+    if directory == nil {
+      UserDefaultsMigrator.migrateIfNeeded()
+      StoragePathMigrator.migrateIfNeeded()
+    }
 
     let appSupport = fileMgr.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    let baseDir = appSupport.appendingPathComponent("Dayflow", isDirectory: true)
+    let baseDir = directory ?? appSupport.appendingPathComponent("Dayflow", isDirectory: true)
     let recordingsDir = baseDir.appendingPathComponent("recordings", isDirectory: true)
     let backupDir = baseDir.appendingPathComponent("backups", isDirectory: true)
 
@@ -293,6 +297,8 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
 
 
     migrate()
+    guard directory == nil else { return }
+
     migrateLegacyChunkPathsIfNeeded()
     truncateOversizedLLMCallBodiesIfNeeded()
     shrinkMemory()

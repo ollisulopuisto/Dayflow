@@ -3,17 +3,21 @@ import GRDB
 @testable import Dayflow
 
 final class StorageManagerScreenshotsTests: XCTestCase {
+  private var store: StorageManager!
+
+  override func setUp() {
+    super.setUp()
+    store = makeTemporaryStore()
+  }
 
   func testSaveBatchWithScreenshotsReturnsNilWhenEmpty() {
-    let store = StorageManager.shared
     let batchId = store.saveBatchWithScreenshots(startTs: 1_000_000, endTs: 1_000_100, screenshotIds: [])
     XCTAssertNil(batchId)
   }
 
   func testSaveBatchWithScreenshotsSingleChunk() {
-    let store = StorageManager.shared
-    guard let shotId1 = store.saveScreenshot(segmentPath: "/tmp/seg1.mp4", frameIndex: 0, capturedAt: Date(timeIntervalSince1970: 1_000_000), idleSecondsAtCapture: nil),
-          let shotId2 = store.saveScreenshot(segmentPath: "/tmp/seg1.mp4", frameIndex: 1, capturedAt: Date(timeIntervalSince1970: 1_000_005), idleSecondsAtCapture: nil)
+    guard let shotId1 = store.saveScreenshot(segmentPath: "/tmp/seg1.mp4", frameIndex: 0, capturedAt: Date(timeIntervalSince1970: 1_000_005), idleSecondsAtCapture: nil),
+          let shotId2 = store.saveScreenshot(segmentPath: "/tmp/seg1.mp4", frameIndex: 1, capturedAt: Date(timeIntervalSince1970: 1_000_000), idleSecondsAtCapture: nil)
     else {
       XCTFail("Failed to insert initial screenshots")
       return
@@ -29,12 +33,12 @@ final class StorageManagerScreenshotsTests: XCTestCase {
     if let batchId = batchId {
       let screenshots = store.screenshotsForBatch(batchId)
       XCTAssertEqual(screenshots.count, 2)
-      XCTAssertEqual(screenshots.map(\.id), [shotId1, shotId2])
+      // By capture time, not by the order they were saved in.
+      XCTAssertEqual(screenshots.map(\.id), [shotId2, shotId1])
     }
   }
 
   func testSaveBatchWithScreenshotsMultiChunk() {
-    let store = StorageManager.shared
     let initialTs = 2_000_000
     var shotIds: [Int64] = []
 
@@ -67,11 +71,10 @@ final class StorageManagerScreenshotsTests: XCTestCase {
   }
 
   func testScreenshotsForBatchesEmptyInput() {
-    XCTAssertTrue(StorageManager.shared.screenshotsForBatches([]).isEmpty)
+    XCTAssertTrue(store.screenshotsForBatches([]).isEmpty)
   }
 
   func testScreenshotsForBatchesGroupsAndSortsByBatch() {
-    let store = StorageManager.shared
     let baseTs = 4_000_000
     var ids: [Int64] = []
     for i in 0..<4 {
@@ -79,7 +82,7 @@ final class StorageManagerScreenshotsTests: XCTestCase {
         let id = store.saveScreenshot(
           segmentPath: "/tmp/dayflow-grouped-\(i).mp4",
           frameIndex: 0,
-          capturedAt: Date(timeIntervalSince1970: TimeInterval(baseTs + i)),
+          capturedAt: Date(timeIntervalSince1970: TimeInterval(baseTs + 3 - i)),
           idleSecondsAtCapture: nil
         )
       else {
@@ -89,7 +92,7 @@ final class StorageManagerScreenshotsTests: XCTestCase {
       ids.append(id)
     }
 
-    // Two batches with interleaved capture times.
+    // Two batches with interleaved capture times, saved newest first.
     guard
       let batchA = store.saveBatchWithScreenshots(
         startTs: baseTs, endTs: baseTs + 3, screenshotIds: [ids[0], ids[2]]),
@@ -101,12 +104,11 @@ final class StorageManagerScreenshotsTests: XCTestCase {
     }
 
     let grouped = store.screenshotsForBatches([batchA, batchB])
-    XCTAssertEqual(grouped[batchA]?.map(\.id), [ids[0], ids[2]])
-    XCTAssertEqual(grouped[batchB]?.map(\.id), [ids[1], ids[3]])
+    XCTAssertEqual(grouped[batchA]?.map(\.id), [ids[2], ids[0]])
+    XCTAssertEqual(grouped[batchB]?.map(\.id), [ids[3], ids[1]])
   }
 
   func testScreenshotsForBatchesExcludesSoftDeletedAndUnknownBatches() {
-    let store = StorageManager.shared
     let baseTs = 5_000_000
     guard
       let keptId = store.saveScreenshot(
@@ -135,7 +137,6 @@ final class StorageManagerScreenshotsTests: XCTestCase {
   }
 
   func testScreenshotsForBatchesMultiChunk() {
-    let store = StorageManager.shared
     let baseTs = 6_000_000
     var batchIds: [Int64] = []
 
@@ -164,8 +165,7 @@ final class StorageManagerScreenshotsTests: XCTestCase {
     }
   }
 
-  func testNextSegmentURLFormat() {
-    let store = StorageManager.shared
+  func testNextSegmentURLFormat() throws {
     let url = store.nextSegmentURL()
     let filename = url.lastPathComponent
     XCTAssertTrue(filename.hasSuffix(".mp4"))
@@ -173,7 +173,11 @@ final class StorageManagerScreenshotsTests: XCTestCase {
     let timestampPart = (filename as NSString).deletingPathExtension
     // Expected format: yyyyMMdd_HHmmssSSS (length 18: 8 digits, underscore, 9 digits)
     XCTAssertEqual(timestampPart.count, 18)
-    let parsedDate = DateFormatter.segmentTimestamp.date(from: timestampPart)
-    XCTAssertNotNil(parsedDate)
+    // A formatter of its own, so a changed format in the app shows up here.
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyyMMdd_HHmmssSSS"
+    let parsedDate = try XCTUnwrap(formatter.date(from: timestampPart))
+    XCTAssertEqual(parsedDate.timeIntervalSinceNow, 0, accuracy: 5)
   }
 }

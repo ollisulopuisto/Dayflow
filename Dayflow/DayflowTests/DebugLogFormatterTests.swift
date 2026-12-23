@@ -123,8 +123,11 @@ final class DebugLogFormatterTests: XCTestCase {
         XCTAssertTrue(result.contains("1. id=101 | status=completed | created unknown"))
         XCTAssertTrue(result.contains("   reason: periodic"))
 
-        // Just verify the window line is generated
-        XCTAssertTrue(result.contains("   window: "))
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let start = formatter.string(from: Date(timeIntervalSince1970: 1700000000))
+        let end = formatter.string(from: Date(timeIntervalSince1970: 1700003600))
+        XCTAssertTrue(result.contains("   window: \(start) → \(end)"))
     }
 
     func testFormatPayloadWithValidJSON() throws {

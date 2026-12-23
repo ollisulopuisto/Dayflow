@@ -39,6 +39,11 @@ final class StudioUploadBackoffTests: XCTestCase {
     backoff.finish(7, succeeded: false, now: start)
     XCTAssertTrue(backoff.tryBegin(7, now: start.addingTimeInterval(61)))
     backoff.finish(7, succeeded: true, now: start.addingTimeInterval(62))
-    XCTAssertTrue(backoff.shouldAttempt(7, now: start.addingTimeInterval(63)))
+
+    // The next failure waits a minute again, not the two minutes of a second failure in a row.
+    XCTAssertTrue(backoff.tryBegin(7, now: start.addingTimeInterval(63)))
+    backoff.finish(7, succeeded: false, now: start.addingTimeInterval(63))
+    XCTAssertFalse(backoff.shouldAttempt(7, now: start.addingTimeInterval(63 + 59)))
+    XCTAssertTrue(backoff.shouldAttempt(7, now: start.addingTimeInterval(63 + 61)))
   }
 }

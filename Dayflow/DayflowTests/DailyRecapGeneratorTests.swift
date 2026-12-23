@@ -3,9 +3,17 @@ import XCTest
 @testable import Dayflow
 
 final class DailyRecapGeneratorTests: XCTestCase {
-  override func tearDown() {
-    super.tearDown()
+  private var savedLanguage = ""
+
+  override func setUp() {
+    super.setUp()
+    savedLanguage = LLMOutputLanguagePreferences.override
     LLMOutputLanguagePreferences.override = ""
+  }
+
+  override func tearDown() {
+    LLMOutputLanguagePreferences.override = savedLanguage
+    super.tearDown()
   }
 
   func testMakeLocalPromptPlacesLanguageSectionBeforeOutputFormat() throws {

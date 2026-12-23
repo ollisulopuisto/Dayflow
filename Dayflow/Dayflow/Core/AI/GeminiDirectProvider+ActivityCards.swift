@@ -807,60 +807,9 @@ extension GeminiDirectProvider {
 
     // Check coverage with 3-minute flexibility
     let flexibility = 3.0  // minutes
-    var uncoveredSegments: [(start: Double, end: Double)] = []
-
-    for inputRange in mergedInputRanges {
-      // Check if this input range is covered by output ranges
-      var coveredStart = inputRange.start
-      var safetyCounter = 10000  // Fix #3: Safety cap to prevent infinite loops
-
-      while coveredStart < inputRange.end && safetyCounter > 0 {
-        safetyCounter -= 1
-        if safetyCounter <= 0 { break }
-        // Find an output range that covers this point
-        var foundCoverage = false
-
-        for outputRange in outputRanges {
-          // Check if this output range covers the current point (with flexibility)
-          if outputRange.start - flexibility <= coveredStart
-            && coveredStart <= outputRange.end + flexibility
-          {
-            // Move coveredStart to the end of this output range (Fix #2: Force progress)
-            coveredStart = outputRange.end
-            foundCoverage = true
-            break
-          }
-        }
-
-        if !foundCoverage {
-          // Find the next covered point
-          var nextCovered = inputRange.end
-          for outputRange in outputRanges {
-            if outputRange.start > coveredStart && outputRange.start < nextCovered {
-              nextCovered = outputRange.start
-            }
-          }
-
-          // Add uncovered segment
-          if nextCovered > coveredStart {
-            uncoveredSegments.append((start: coveredStart, end: min(nextCovered, inputRange.end)))
-            coveredStart = nextCovered
-          } else {
-            // No more coverage found, add remaining segment and break
-            uncoveredSegments.append((start: coveredStart, end: inputRange.end))
-            break
-          }
-        }
-      }
-
-      // Check if safety counter was exhausted
-      if safetyCounter <= 0 {
-        return (
-          false,
-          "Time coverage validation loop exceeded safety limit - possible infinite loop detected"
-        )
-      }
-    }
+    let uncoveredSegments = TimelineCoverage.uncovered(
+      inputs: mergedInputRanges.map { (start: $0.start, end: $0.end) },
+      outputs: outputRanges.map { (start: $0.start, end: $0.end) })
 
     // Check if uncovered segments are significant
     if !uncoveredSegments.isEmpty {

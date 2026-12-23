@@ -41,20 +41,20 @@ final class IdleCapturePreferencesTests: XCTestCase {
     XCTAssertTrue(IdleCapturePreferences.enabled)
   }
 
-  // When the preference is OFF, effectiveScreenshotInterval must return the
-  // base interval regardless of how idle the user is -- the toggle actually
-  // disables the behavior, not just the UI.
-  func testDisabledPreferenceMakesEffectiveIntervalIgnoreIdle() {
-    UserDefaults.standard.set(15.0, forKey: "screenshotIntervalSeconds")
-    defer { UserDefaults.standard.removeObject(forKey: "screenshotIntervalSeconds") }
+  // The recorder leaves `throttleEnabled` out, so the stored preference must decide:
+  // the toggle changes how often Dayflow captures, not just the Settings screen.
+  func testPreferenceDecidesWhetherIdleSlowsCapture() {
+    XCTAssertNotEqual(IdleCaptureDefaults.throttledIntervalSeconds, 10)
 
     IdleCapturePreferences.enabled = false
-    let interval = IdleCaptureInterval.effectiveInterval(
-      baseInterval: 15.0,
-      idleSeconds: 9999,
-      throttleEnabled: false
-    )
-    XCTAssertEqual(interval, 15.0)
+    XCTAssertEqual(
+      IdleCaptureInterval.effectiveInterval(baseInterval: 10, idleSeconds: 9999), 10)
+
+    IdleCapturePreferences.enabled = true
+    XCTAssertEqual(
+      IdleCaptureInterval.effectiveInterval(baseInterval: 10, idleSeconds: 9999),
+      IdleCaptureDefaults.throttledIntervalSeconds)
+    XCTAssertEqual(IdleCaptureInterval.effectiveInterval(baseInterval: 10, idleSeconds: 0), 10)
   }
 
   // The Settings view-model must reflect and persist the preference: reading

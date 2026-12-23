@@ -482,10 +482,10 @@ final class LLMProviderRoutingTests: XCTestCase {
 
   func testSaveNormalizesDuplicateSecondaryAndRejectsCorruptStoredRoute() throws {
     let defaults = try makeDefaults()
-    try LLMProviderRoutingStore.save(
-      LLMProviderRouting(primary: .chatGPT, secondary: .chatGPT),
-      to: defaults
-    )
+    // Set afterwards, because the initializer already drops a duplicate.
+    var routing = LLMProviderRouting(primary: .chatGPT)
+    routing.secondary = .chatGPT
+    try LLMProviderRoutingStore.save(routing, to: defaults)
     XCTAssertEqual(
       try LLMProviderRoutingStore.load(from: defaults), LLMProviderRouting(primary: .chatGPT))
 

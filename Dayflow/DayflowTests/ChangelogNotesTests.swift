@@ -82,7 +82,12 @@ final class ChangelogNotesTests: XCTestCase {
     }
     let sections = ChangelogNotes.parse(rootText)
     XCTAssertTrue(sections.count >= 5, "expected the real release history, got \(sections.count)")
-    XCTAssertTrue(sections.allSatisfy { !$0.items.isEmpty })
+    // The parser drops a release without "- " bullets, so compare with the headings themselves.
+    let released = rootText.components(separatedBy: "\n")
+      .filter { $0.hasPrefix("## [") }
+      .compactMap { $0.dropFirst(4).split(separator: "]").first.map(String.init) }
+      .filter { $0 != "Unreleased" }
+    XCTAssertEqual(sections.map(\.version), released)
     XCTAssertFalse(sections.contains { $0.version == "Unreleased" })
 
     // The bundled copy the app ships must not drift from the source of truth.

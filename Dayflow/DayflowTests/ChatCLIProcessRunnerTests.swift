@@ -120,7 +120,7 @@ final class ChatCLIProcessRunnerTests: XCTestCase {
     )
   }
 
-  func testFallbackContextBypassesProjectScopedCodexConfig() throws {
+  func testProjectConfigErrorGetsACleanTemporaryCodexHome() throws {
     let tempDirectory = try makeTempDirectory()
     let repoURL = tempDirectory.appendingPathComponent("repo", isDirectory: true)
     let workingDirectory = repoURL.appendingPathComponent("subdir", isDirectory: true)
@@ -139,12 +139,18 @@ final class ChatCLIProcessRunnerTests: XCTestCase {
              in `mcp_servers.computer-use`
       """
 
-    XCTAssertNotNil(
+    let fallback = try XCTUnwrap(
       runner.makeCodexFallbackContext(
         fromInvalidTransportStderr: stderr,
         workingDirectory: workingDirectory
       )
     )
+    defer { fallback.cleanup() }
+
+    XCTAssertEqual(fallback.brokenConfigURL.path, projectConfigURL.standardizedFileURL.path)
+    let codexHome = URL(fileURLWithPath: try XCTUnwrap(fallback.environment["CODEX_HOME"]))
+    XCTAssertFalse(codexHome.path.hasPrefix(repoURL.path))
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: codexHome.path), [])
   }
 
   func testLoginShellRunnerShellEscape() {
@@ -212,19 +218,42 @@ final class ChatCLIProcessRunnerTests: XCTestCase {
 
 /// Daily brief link pictures are off in this fork, and never reach local services.
 final class DailyBriefLinkImagesTests: XCTestCase {
-  func testLinkPicturesAreOffAndSaveFetchesNothing() {
-    XCTAssertFalse(DailyBriefLinkImages.isEnabled)
-    let links = [DailyBriefLinkImages.Link(pageURL: "http://127.0.0.1:1/x", hintImageURL: nil)]
-    let saved = DailyBriefLinkImages.save(links, into: FileManager.default.temporaryDirectory)
-    XCTAssertTrue(saved.isEmpty)
+  /// Answers every web request itself and counts them, so nothing leaves the Mac.
+  private final class RequestRecorder: URLProtocol {
+    private static let lock = NSLock()
+    private static var urls: [URL] = []
+
+    static func reset() { lock.withLock { urls = [] } }
+    static var requested: [URL] { lock.withLock { urls } }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+      request.url?.host == "link-pictures.example.com"
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+      if let url = request.url { Self.lock.withLock { Self.urls.append(url) } }
+      client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+    }
+    override func stopLoading() {}
   }
 
-  func testFetchAndSaveReturnsNothingAndFlagsNoDeadLinks() {
-    let links = [DailyBriefLinkImages.Link(pageURL: "http://127.0.0.1:1/x", hintImageURL: nil)]
-    let outcome = DailyBriefLinkImages.fetchAndSave(
-      links, into: FileManager.default.temporaryDirectory)
+  /// A public address, which the private-address check would let through, so only the
+  /// switch keeps it from being fetched.
+  func testLinkPicturesAreOffAndNothingIsFetched() throws {
+    XCTAssertTrue(URLProtocol.registerClass(RequestRecorder.self))
+    defer { URLProtocol.unregisterClass(RequestRecorder.self) }
+    RequestRecorder.reset()
+    let page = "https://link-pictures.example.com/article"
+    XCTAssertTrue(DailyBriefLinkImages.isPublicDestination(try XCTUnwrap(URL(string: page))))
+    let links = [DailyBriefLinkImages.Link(pageURL: page, hintImageURL: page + ".png")]
+    let directory = FileManager.default.temporaryDirectory
+
+    XCTAssertFalse(DailyBriefLinkImages.isEnabled)
+    XCTAssertTrue(DailyBriefLinkImages.save(links, into: directory).isEmpty)
+    let outcome = DailyBriefLinkImages.fetchAndSave(links, into: directory)
     XCTAssertTrue(outcome.pictures.isEmpty)
     XCTAssertTrue(outcome.deadURLs.isEmpty)
+    XCTAssertEqual(RequestRecorder.requested, [])
   }
 
   func testLoopbackPrivateAndLocalHostsAreRefused() {
@@ -253,9 +282,10 @@ final class DailyBriefLinkImagesTests: XCTestCase {
   }
 }
 
-/// The summary card must be tall enough for its rating stars (label at y=380, 32pt buttons).
+/// The summary card must be tall enough for what shows after a rating: from y=380 a
+/// label (16), a gap (8), the stars (32), a gap (14) and the feedback box (36).
 final class DocketSummaryCardLayoutTests: XCTestCase {
-  func testSummaryCardIsTallEnoughForRatingStars() {
-    XCTAssertGreaterThanOrEqual(DocketSummaryCard.height, 380 + 40 + 32)
+  func testSummaryCardIsTallEnoughForTheFeedbackBox() {
+    XCTAssertGreaterThanOrEqual(DocketSummaryCard.height, 380 + 16 + 8 + 32 + 14 + 36)
   }
 }

@@ -119,12 +119,10 @@ The test runner needs macOS/Xcode. For unit tests without UI tests:
 xcodebuild -project Dayflow/Dayflow.xcodeproj -scheme Dayflow \
   -configuration Debug -destination 'platform=macOS' \
   -skip-testing:DayflowUITests CODE_SIGNING_ALLOWED=NO test
-python3 -m unittest discover -s scripts/tests -v
-python3 scripts/ci/test_upstream_merge_contract.py
+python3 scripts/ci/run_python_tests.py
 ```
 
-[CI](.github/workflows/build-macos.yml) selects affected XCTest suites for routine
-changes and runs the full suite on its scheduled job. Keep code changes in PRs
+[CI](docs/ci-release.md) runs all of these on every pull request. Keep code changes in PRs
 and describe how they were tested. Documentation-only PRs do not create releases.
 
 - [Changelog](CHANGELOG.md)

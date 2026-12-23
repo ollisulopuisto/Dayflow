@@ -438,8 +438,9 @@ enum DailyBriefPrompt {
     Never invent URLs, numbers, or claims.
 
     Be focused and fast: pick 2–4 distinct promising threads from yesterday (skipping cooled-down
-    topics), send independent WebSearch calls in parallel in one turn, WebFetch the top 3–5 candidate
-    URLs in parallel in the next turn, and return the JSON immediately. Aim for 2–5 turns total.
+    topics), send independent WebSearch calls in parallel in one turn,
+    WebFetch the top 3–5 candidate URLs in parallel in the next turn, and return the JSON immediately.
+    Aim for 2–5 turns total.
 
     ## Sections
 
