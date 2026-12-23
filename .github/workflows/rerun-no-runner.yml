@@ -1,0 +1,33 @@
+name: Re-run jobs that got no runner
+# GitHub cancels macOS jobs when it has no machine for them, which marks the run
+# as failed although nothing ran. Start those again. Real failures stay red.
+on:
+  workflow_run:
+    workflows: ['Build macOS app', 'Launch check', 'Release credential transport', 'Rebuild on upstream release']
+    types: [completed]
+permissions:
+  actions: write
+  checks: read
+jobs:
+  rerun:
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 6 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-run when every unfinished job lacked a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          [[ -n "$jobs" ]] || { echo "No unfinished jobs."; exit 0; }
+          for job in $jobs; do
+            messages=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message')
+            if ! grep -q 'not acquired by Runner' <<< "$messages"; then
+              echo "Job $job ended for another reason; leaving the run as it is."
+              exit 0
+            fi
+          done
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"

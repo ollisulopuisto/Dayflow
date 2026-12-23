@@ -19,7 +19,7 @@ class QuitShortcutContract(unittest.TestCase):
         self.assertIn('AppDelegate.quitCompletely(reason: "menu_bar_quit", confirm: confirm, terminate: terminate)', body)
         self.assertNotIn('permitTermination', body)
     def test_menu_uses_registry_without_special_quit(self):
-        source = (ROOT/'Dayflow/Dayflow/App/DayflowApp.swift').read_text()
+        source = (ROOT/'Dayflow/Dayflow/App/DayflowMenuCommands.swift').read_text()
         self.assertIn('CommandGroup(replacing: .appTermination)', source)
         self.assertIn('AppShortcutRegistry.quit.key', source)
         self.assertIn('AppShortcutRegistry.hide.key', source)
