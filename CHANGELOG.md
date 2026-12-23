@@ -13,6 +13,7 @@
 - Reset Onboarding… moved from the app menu to Help. It now asks before it quits, with Cancel as the default button for Return and Escape, and Shift-Command-R no longer resets onboarding without warning.
 
 ### Fixed
+- Go back to Sparkle 2.7.3, which keeps the 2.7.2 installer hardening. Build 182.66.4, the first with Sparkle 2.9.5, did not stay open at launch. Release builds must now start and stay up before they are published.
 - Import the upstream v2.9.11 Codex fix: Dayflow no longer passes `-c rmcp_client=false` or `--full-auto`, which Codex 0.175 and later reject, so Codex runs no longer fail at start. The fork keeps its own version, build number and update feed.
 - With the Dock icon hidden (menu-bar mode), focusing the main window from a window switcher left Finder's menus in the menu bar because accessory apps never own it. Dayflow now runs as a regular app while the main window is on screen and returns to accessory mode when the last window closes, so the Dayflow menu and shortcuts are reachable whenever the window is in front.
 

@@ -173,7 +173,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_feed_goes_live_after_the_public_download_is_checked(self):
         order = [self.text.index(needle) for needle in (
             "sparkle_feed.py stamp", "xcodebuild \"${XCODE_ARGS[@]}\" build",
-            "stapler staple", "gh release create \"$TAG\"", "cmp \"$RUNNER_TEMP/public.dmg\"",
+            "- name: Launch check", "stapler staple", "gh release create \"$TAG\"", "cmp \"$RUNNER_TEMP/public.dmg\"",
             "gh release upload appcast")]
         self.assertEqual(order, sorted(order))
 
