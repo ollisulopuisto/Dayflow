@@ -11,8 +11,22 @@ LOG="$(mktemp -d)/launch.log"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 STARTED="$(mktemp)"
 
+PID=""
+
+# A normal stop makes the app flush what it has printed.
+stop_app() {
+  [[ -n "$PID" ]] || return 0
+  kill "$PID" 2>/dev/null || true
+  for _ in $(seq 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
+  kill -9 "$PID" 2>/dev/null || true
+  wait "$PID" 2>/dev/null || true
+  PID=""
+}
+trap stop_app EXIT
+
 fail() {
   echo "::error::$1"
+  stop_app
   tail -n 100 "$LOG"
   # Reports are written a moment after the process ends.
   sleep 5
@@ -32,13 +46,8 @@ if ! kill -0 "$PID" 2>/dev/null; then
 fi
 echo "Dayflow is still running after $SECONDS_UP seconds."
 
-WINDOWS=$(swift "$HERE/count_windows.swift" "$PID")
-
-# A normal stop makes the app flush what it has printed.
-kill "$PID"
-for _ in $(seq 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
-kill -9 "$PID" 2>/dev/null || true
-wait "$PID" 2>/dev/null || true
+WINDOWS=$(swift "$HERE/count_windows.swift" "$PID") || fail "Could not count Dayflow's windows."
+stop_app
 
 [[ "$WINDOWS" -gt 0 ]] || fail "Dayflow is running but shows no window."
 echo "Dayflow shows $WINDOWS window(s)."

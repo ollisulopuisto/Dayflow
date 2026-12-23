@@ -17,7 +17,7 @@
 - The first-use consent prompt names OpenRouter, Requesty and SiliconFlow for the addresses their presets use, instead of "your OpenAI-compatible endpoint".
 - The Daily brief no longer tells Codex and Gemini to use a tool only Claude has.
 - Codex runs quote every value in the command, so an MCP server name with a space or quote in it can't break the run.
-- Go back to Sparkle 2.7.3, which keeps the 2.7.2 installer hardening. Build 182.66.4, the first with Sparkle 2.9.5, did not stay open at launch. Release builds must now start and stay up before they are published.
+- Go back to Sparkle 2.7.3, which keeps the 2.7.2 installer hardening. Build 182.66.4, the first with Sparkle 2.9.5, did not stay open on one Mac; the cause is not known, and the same build runs on a clean Mac. Release builds must now start and stay up before they are published.
 - Import the upstream v2.9.11 Codex fix: Dayflow no longer passes `-c rmcp_client=false` or `--full-auto`, which Codex 0.175 and later reject, so Codex runs no longer fail at start. The fork keeps its own version, build number and update feed.
 - With the Dock icon hidden (menu-bar mode), focusing the main window from a window switcher left Finder's menus in the menu bar because accessory apps never own it. Dayflow now runs as a regular app while the main window is on screen and returns to accessory mode when the last window closes, so the Dayflow menu and shortcuts are reachable whenever the window is in front.
 
