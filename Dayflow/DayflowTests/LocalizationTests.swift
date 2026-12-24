@@ -8,7 +8,10 @@ final class LocalizationTests: XCTestCase {
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     AppLanguagePreferences.setSelection(.japanese, in: defaults)
-    XCTAssertEqual(defaults.stringArray(forKey: "AppleLanguages"), ["ja"])
+    // Read what was saved: the test run's own language is a launch argument, and
+    // that hides the saved value from an ordinary defaults lookup.
+    XCTAssertEqual(
+      defaults.persistentDomain(forName: suiteName)?["AppleLanguages"] as? [String], ["ja"])
     AppLanguagePreferences.setSelection(.system, in: defaults)
     XCTAssertNil(defaults.persistentDomain(forName: suiteName)?["AppleLanguages"])
   }
