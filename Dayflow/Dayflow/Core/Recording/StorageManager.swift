@@ -295,12 +295,10 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
       }
     #endif
 
-
     migrate()
     guard directory == nil else { return }
 
     migrateLegacyChunkPathsIfNeeded()
-    truncateOversizedLLMCallBodiesIfNeeded()
     shrinkMemory()
 
     // Launch-time housekeeping runs after the first frame instead of in init, where the
@@ -308,6 +306,7 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
     purgeQ.asyncAfter(deadline: .now() + Self.launchHousekeepingDelay) { [weak self] in
       guard let self else { return }
       self.performIntegrityCheck()
+      self.pruneLLMCallLog()
       self.purgeIfNeeded()
       TimelapseStorageManager.shared.purgeIfNeeded()
     }
@@ -801,5 +800,4 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
       }
     }
   }
-
 }

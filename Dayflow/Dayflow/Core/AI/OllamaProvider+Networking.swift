@@ -141,13 +141,6 @@ extension OllamaProvider {
 
         let start = Date()
         apiStart = start
-        let requestBodyForLogging: Data?
-        if operation == "describe_frame" {
-          // Don't persist raw base64 image payloads to the LLM call log (SQLite)
-          requestBodyForLogging = nil
-        } else {
-          requestBodyForLogging = urlRequest.httpBody
-        }
         let ctx = LLMCallContext(
           batchId: batchId,
           callGroupId: callGroupId,
@@ -158,8 +151,6 @@ extension OllamaProvider {
           operation: operation,
           requestMethod: urlRequest.httpMethod,
           requestURL: urlRequest.url,
-          requestHeaders: urlRequest.allHTTPHeaderFields,
-          requestBody: requestBodyForLogging,
           startedAt: start
         )
         ctxForAttempt = ctx
@@ -258,12 +249,6 @@ extension OllamaProvider {
         }
         // Network error log without http info
         if !didLogFailureThisAttempt {
-          let fallbackBodyForLogging: Data?
-          if operation == "describe_frame" {
-            fallbackBodyForLogging = nil
-          } else {
-            fallbackBodyForLogging = try? JSONEncoder().encode(request)
-          }
           let ctx =
             ctxForAttempt
             ?? LLMCallContext(
@@ -276,8 +261,6 @@ extension OllamaProvider {
               operation: operation,
               requestMethod: "POST",
               requestURL: url,
-              requestHeaders: ["Content-Type": "application/json"],
-              requestBody: fallbackBodyForLogging,
               startedAt: Date()
             )
           LLMLogger.logFailure(

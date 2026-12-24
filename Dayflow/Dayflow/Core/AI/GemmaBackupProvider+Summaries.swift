@@ -131,8 +131,7 @@ extension GemmaBackupProvider {
           operation: "gemma.generate_summary",
           batchId: batchId,
           temperature: 0.3,
-          maxOutputTokens: 1024,
-          logRequestBody: true
+          maxOutputTokens: 1024
         )
 
         let result = try parseJSONResponse(SummaryResponse.self, from: response)
@@ -251,8 +250,7 @@ extension GemmaBackupProvider {
           operation: "gemma.generate_title",
           batchId: batchId,
           temperature: 0.3,
-          maxOutputTokens: 256,
-          logRequestBody: true
+          maxOutputTokens: 256
         )
 
         let result = try parseJSONResponse(TitleResponse.self, from: response)
@@ -313,8 +311,7 @@ extension GemmaBackupProvider {
           operation: "gemma.merge_check",
           batchId: batchId,
           temperature: 0.2,
-          maxOutputTokens: 256,
-          logRequestBody: true
+          maxOutputTokens: 256
         )
 
         let decision = try parseJSONResponse(MergeDecision.self, from: response)
@@ -369,8 +366,7 @@ extension GemmaBackupProvider {
           operation: "gemma.merge_cards",
           batchId: batchId,
           temperature: 0.2,
-          maxOutputTokens: 512,
-          logRequestBody: true
+          maxOutputTokens: 512
         )
 
         let merged = try parseJSONResponse(MergedContent.self, from: response)
@@ -405,5 +401,4 @@ extension GemmaBackupProvider {
         domain: "GemmaBackupProvider", code: 12,
         userInfo: [NSLocalizedDescriptionKey: "Failed to merge cards"])
   }
-
 }

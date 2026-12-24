@@ -240,7 +240,6 @@ extension GeminiDirectProvider {
         actualPromptUsed =
           basePrompt + """
 
-
             PREVIOUS ATTEMPT FAILED - CRITICAL REQUIREMENTS NOT MET:
 
             \(errorMessages.joined(separator: "\n\n"))
@@ -262,7 +261,6 @@ extension GeminiDirectProvider {
           Self.capacityErrorCodes.contains(nsError.code),
           let transition = modelState.advance()
         {
-
           let reason = fallbackReason(for: nsError.code)
           print("↔️ Switching to \(transition.to.rawValue) after \(nsError.code)")
 
@@ -453,8 +451,6 @@ extension GeminiDirectProvider {
         operation: operation,
         requestMethod: request.httpMethod,
         requestURL: request.url,
-        requestHeaders: request.allHTTPHeaderFields,
-        requestBody: request.httpBody,
         startedAt: requestStart
       )
       let httpInfo = LLMHTTPInfo(
@@ -571,8 +567,6 @@ extension GeminiDirectProvider {
           operation: operation,
           requestMethod: request.httpMethod,
           requestURL: request.url,
-          requestHeaders: request.allHTTPHeaderFields,
-          requestBody: request.httpBody,
           startedAt: requestStart
         )
         LLMLogger.logFailure(
@@ -859,7 +853,6 @@ extension GeminiDirectProvider {
         if let startDate = formatter.date(from: startTime),
           let endDate = formatter.date(from: endTime)
         {
-
           var adjustedEndDate = endDate
           // Handle day rollover (e.g., 11:30 PM to 12:30 AM)
           if endDate < startDate {
@@ -889,7 +882,6 @@ extension GeminiDirectProvider {
 
       // Short transitions are valid, but non-final cards still need at least a minute.
       if durationMinutes < 1 && index < cards.count - 1 {
-
         return (
           false,
           "Card \(index + 1) '\(card.title)' is only \(String(format: "%.1f", durationMinutes)) minutes long"
@@ -910,5 +902,4 @@ extension GeminiDirectProvider {
     }
     return String(format: "%d:%02d %@", displayHour, mins, period)
   }
-
 }

@@ -15,8 +15,6 @@ struct LLMCallContext: Sendable {
   let operation: String
   let requestMethod: String?
   let requestURL: URL?
-  let requestHeaders: [String: String]?
-  let requestBody: Data?
   let startedAt: Date
 }
 
@@ -29,8 +27,6 @@ struct LLMHTTPInfo: Sendable {
 enum LLMLogStatus: String { case success, failure }
 
 enum LLMLogger {
-  private static let maxStoredBodyBytes = 64 * 1024
-
   // Best-effort: never throw, never block pipeline beyond DB write time
   static func logSuccess(ctx: LLMCallContext, http: LLMHTTPInfo, finishedAt: Date) {
     let latencyMs = Int(finishedAt.timeIntervalSince(ctx.startedAt) * 1000)
@@ -166,16 +162,11 @@ enum LLMLogger {
     return nil
   }
 
-  private static func makeRecord(
+  static func makeRecord(
     ctx: LLMCallContext, http: LLMHTTPInfo?, status: LLMLogStatus, latencyMs: Int?,
     error: (String?, Int?, String?)?
   ) -> LLMCallDBRecord {
-    let (sanURL, sanHeaders) = sanitize(url: ctx.requestURL, headers: ctx.requestHeaders)
-    let reqBodyString = dataToUTF8String(ctx.requestBody)
-    let resHeadersString = jsonString(http?.responseHeaders)
-    let resBodyString = dataToUTF8String(http?.responseBody)
-
-    return LLMCallDBRecord(
+    LLMCallDBRecord(
       batchId: ctx.batchId,
       callGroupId: ctx.callGroupId,
       attempt: ctx.attempt,
@@ -186,65 +177,26 @@ enum LLMLogger {
       latencyMs: latencyMs,
       httpStatus: http?.httpStatus,
       requestMethod: ctx.requestMethod,
-      requestURL: sanURL?.absoluteString,
-      requestHeadersJSON: jsonString(sanHeaders),
-      requestBody: reqBodyString,
-      responseHeadersJSON: resHeadersString,
-      responseBody: resBodyString,
+      requestURL: redactingKeys(in: ctx.requestURL)?.absoluteString,
       errorDomain: error?.0,
       errorCode: error?.1,
       errorMessage: error?.2
     )
   }
 
-  private static func sanitize(url: URL?, headers: [String: String]?) -> (URL?, [String: String]?) {
-    guard let url = url else { return (nil, sanitizeHeaders(headers)) }
+  private static func redactingKeys(in url: URL?) -> URL? {
+    guard let url else { return nil }
     var comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
     if let items = comps?.queryItems {
-      let redactedKeys = Set([
-        "key", "api_key", "apiKey", "access_token", "token", "authorization", "x-goog-api-key",
+      let redactedKeys: Set<String> = [
+        "key", "api_key", "apikey", "access_token", "token", "authorization", "x-goog-api-key",
         "x-api-key",
-      ].map { $0.lowercased() })
+      ]
       comps?.queryItems = items.map { item in
-        if redactedKeys.contains(item.name.lowercased()) {
-          return URLQueryItem(name: item.name, value: "<redacted>")
-        }
-        return item
+        redactedKeys.contains(item.name.lowercased())
+          ? URLQueryItem(name: item.name, value: "<redacted>") : item
       }
     }
-    return (comps?.url, sanitizeHeaders(headers))
-  }
-
-  private static func sanitizeHeaders(_ headers: [String: String]?) -> [String: String]? {
-    guard let headers else { return nil }
-    let drop = Set(["authorization", "proxy-authorization", "x-api-key", "x-goog-api-key"])
-    var out: [String: String] = [:]
-    for (k, v) in headers {
-      if drop.contains(k.lowercased()) { continue }
-      out[k] = v
-    }
-    return out
-  }
-
-  private static func dataToUTF8String(_ data: Data?) -> String? {
-    guard let data else { return nil }
-    guard data.count <= maxStoredBodyBytes else {
-      let prefix = data.prefix(maxStoredBodyBytes)
-      let preview = String(decoding: prefix, as: UTF8.self)
-      return """
-        <truncated llm body: original_bytes=\(data.count), stored_prefix_bytes=\(maxStoredBodyBytes)>
-        \(preview)
-        """
-    }
-
-    return String(data: data, encoding: .utf8) ?? "<non-utf8 data length=\(data.count)>"
-  }
-
-  private static func jsonString(_ dict: [String: String]?) -> String? {
-    guard let dict else { return nil }
-    if let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]) {
-      return String(data: data, encoding: .utf8)
-    }
-    return nil
+    return comps?.url
   }
 }

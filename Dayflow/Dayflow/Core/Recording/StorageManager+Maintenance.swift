@@ -4,9 +4,8 @@ import GRDB
 import Sentry
 
 extension StorageManager {
-  private static let maxStoredLLMBodyCharacters = 64 * 1024
-  private static let llmBodyTruncationBatchSize = 100
-  private static let llmBodyTruncationMaxBatches = 50
+  private static let llmLogRetentionDays = 14
+  private static let llmLogPruneBatchSize = 50
 
   // MARK: - WAL Checkpoint
 
@@ -326,82 +325,46 @@ extension StorageManager {
     purgeTimer = timer
   }
 
-  func truncateOversizedLLMCallBodiesIfNeeded() {
-    dbWriteQueue.async { [weak self] in
-      guard let self else { return }
-
-      do {
-        var totalUpdated = 0
-
-        for _ in 0..<Self.llmBodyTruncationMaxBatches {
-          let updated = try self.truncateOversizedLLMCallBodyBatch()
-          guard updated > 0 else { break }
-          totalUpdated += updated
+  /// Keeps the log of AI calls small and free of screen text.
+  ///
+  /// Dayflow used to store every prompt and answer here for good, although only upstream's
+  /// support log ever read them. Rows with such text and rows older than two weeks go, a few
+  /// at a time so capture never waits long for the database.
+  func pruneLLMCallLog() {
+    do {
+      var removed = 0
+      while true {
+        let count = try timedWrite("pruneLLMCallLog") { db in
+          try db.execute(
+            sql: """
+                  DELETE FROM llm_calls
+                  WHERE id IN (
+                    SELECT id FROM llm_calls
+                    WHERE request_body IS NOT NULL
+                       OR response_body IS NOT NULL
+                       OR created_at < datetime('now', ?)
+                    LIMIT ?
+                  )
+              """,
+            arguments: ["-\(Self.llmLogRetentionDays) days", Self.llmLogPruneBatchSize])
+          return db.changesCount
         }
-
-        if totalUpdated > 0 {
-          print("✅ [StorageManager] Truncated oversized LLM call bodies: \(totalUpdated) fields")
-
-          let breadcrumb = Breadcrumb(level: .info, category: "database")
-          breadcrumb.message = "Truncated oversized LLM call bodies"
-          breadcrumb.data = ["fields_updated": totalUpdated]
-          SentryHelper.addBreadcrumb(breadcrumb)
-
-          self.checkpoint(mode: .passive)
-        }
-      } catch {
-        print("⚠️ [StorageManager] Failed to truncate oversized LLM call bodies: \(error)")
-
-        let breadcrumb = Breadcrumb(level: .warning, category: "database")
-        breadcrumb.message = "Failed to truncate oversized LLM call bodies"
-        breadcrumb.data = ["error": "\(error)"]
-        SentryHelper.addBreadcrumb(breadcrumb)
+        removed += count
+        if count < Self.llmLogPruneBatchSize { break }
       }
-    }
-  }
 
-  private func truncateOversizedLLMCallBodyBatch() throws -> Int {
-    let limit = Self.maxStoredLLMBodyCharacters
-    let batchSize = Self.llmBodyTruncationBatchSize
-    let markerPrefix = "<truncated llm body: original_chars="
-    let markerSuffix = ", stored_prefix_chars=\(limit)>\n"
+      try timedWrite("clearBatchLLMMetadata") { db in
+        try db.execute(
+          sql: "UPDATE analysis_batches SET llm_metadata = NULL WHERE llm_metadata IS NOT NULL")
+        removed += db.changesCount
+      }
 
-    return try timedWrite("truncateOversizedLLMCallBodyBatch") { db in
-      var updated = 0
-
-      try db.execute(
-        sql: """
-              UPDATE llm_calls
-              SET request_body = ? || length(request_body) || ? || substr(request_body, 1, ?)
-              WHERE id IN (
-                SELECT id
-                FROM llm_calls
-                WHERE request_body IS NOT NULL
-                  AND length(request_body) > ?
-                  AND request_body NOT LIKE '<truncated llm body:%'
-                LIMIT ?
-              )
-          """,
-        arguments: [markerPrefix, markerSuffix, limit, limit, batchSize])
-      updated += db.changesCount
-
-      try db.execute(
-        sql: """
-              UPDATE llm_calls
-              SET response_body = ? || length(response_body) || ? || substr(response_body, 1, ?)
-              WHERE id IN (
-                SELECT id
-                FROM llm_calls
-                WHERE response_body IS NOT NULL
-                  AND length(response_body) > ?
-                  AND response_body NOT LIKE '<truncated llm body:%'
-                LIMIT ?
-              )
-          """,
-        arguments: [markerPrefix, markerSuffix, limit, limit, batchSize])
-      updated += db.changesCount
-
-      return updated
+      if removed > 0 {
+        print("✅ [StorageManager] Pruned \(removed) AI call log rows")
+        checkpoint(mode: .passive)
+      }
+    } catch {
+      print("⚠️ [StorageManager] Failed to prune the AI call log: \(error)")
     }
   }
 

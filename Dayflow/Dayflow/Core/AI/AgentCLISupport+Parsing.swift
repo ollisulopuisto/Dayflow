@@ -219,27 +219,6 @@ extension AgentCLISupporting {
 
   // MARK: - Logging helpers
 
-  func buildDebugResponseBody(stdout: String, rawStdout: String) -> String {
-    let trimmedStdout = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-    let trimmedRawStdout = rawStdout.trimmingCharacters(in: .whitespacesAndNewlines)
-
-    if trimmedStdout.isEmpty && trimmedRawStdout.isEmpty {
-      return ""
-    }
-
-    var sections: [String] = []
-    if !trimmedStdout.isEmpty {
-      sections.append("[assistant_text]\n" + stdout)
-    }
-    if !trimmedRawStdout.isEmpty && trimmedRawStdout != trimmedStdout {
-      sections.append("[raw_stdout]\n" + rawStdout)
-    } else if sections.isEmpty {
-      sections.append(rawStdout)
-    }
-
-    return sections.joined(separator: "\n\n")
-  }
-
   func makeCtx(
     batchId: Int64?, operation: String, model: String, startedAt: Date, attempt: Int = 1
   )
@@ -255,8 +234,6 @@ extension AgentCLISupporting {
       operation: operation,
       requestMethod: nil,
       requestURL: nil,
-      requestHeaders: nil,
-      requestBody: nil,
       startedAt: startedAt
     )
   }
@@ -376,5 +353,4 @@ extension AgentCLISupporting {
     guard !thinkingParts.isEmpty else { return nil }
     return thinkingParts.joined(separator: "\n\n")
   }
-
 }

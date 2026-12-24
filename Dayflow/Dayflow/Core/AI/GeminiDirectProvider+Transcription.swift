@@ -1,42 +1,6 @@
 import Foundation
 
 extension GeminiDirectProvider {
-  /// Internal method to transcribe video data after compositing from screenshots.
-  ///
-  /// - Parameters:
-  ///   - videoData: The video file data
-  ///   - mimeType: MIME type of the video
-  ///   - batchStartTime: When this batch started (for absolute timestamp calculation)
-  ///   - videoDuration: Duration of the compressed video (in seconds)
-  ///   - realDuration: Actual real-world duration this video represents (in seconds)
-  ///   - compressionFactor: How much the timeline is compressed (e.g., 10 = 10x faster)
-  ///   - batchId: Optional batch ID for logging
-  func transcribeVideoData(
-    _ videoData: Data,
-    mimeType: String,
-    batchStartTime: Date,
-    videoDuration: TimeInterval,
-    realDuration: TimeInterval,
-    compressionFactor: TimeInterval,
-    batchId: Int64?
-  ) async throws -> (observations: [Observation], log: LLMCall) {
-    let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "\(UUID().uuidString).mp4")
-    try autoreleasepool {
-      try videoData.write(to: tempURL, options: .atomic)
-    }
-    defer { try? FileManager.default.removeItem(at: tempURL) }
-    return try await transcribeVideoFile(
-      tempURL,
-      mimeType: mimeType,
-      batchStartTime: batchStartTime,
-      videoDuration: videoDuration,
-      realDuration: realDuration,
-      compressionFactor: compressionFactor,
-      batchId: batchId
-    )
-  }
-
   func transcribeVideoFile(
     _ videoFileURL: URL,
     mimeType: String,
@@ -204,7 +168,6 @@ extension GeminiDirectProvider {
         finalResponse = response
         finalObservations = observations
         break
-
       } catch {
         lastError = error
         print("❌ Attempt \(attempt + 1) failed: \(error.localizedDescription)")
@@ -214,7 +177,6 @@ extension GeminiDirectProvider {
           Self.capacityErrorCodes.contains(nsError.code),
           let transition = modelState.advance()
         {
-
           let reason = fallbackReason(for: nsError.code)
           print("↔️ Switching to \(transition.to.rawValue) after \(nsError.code)")
 
@@ -356,8 +318,6 @@ extension GeminiDirectProvider {
         operation: "transcribe",
         requestMethod: request.httpMethod,
         requestURL: request.url,
-        requestHeaders: request.allHTTPHeaderFields,
-        requestBody: request.httpBody,
         startedAt: requestStart
       )
       let httpInfo = LLMHTTPInfo(
@@ -508,7 +468,6 @@ extension GeminiDirectProvider {
       )
 
       return (text, model.rawValue)
-
     } catch {
       // Only log if this is a network/transport error (not our custom GeminiError which was already logged)
       if (error as NSError).domain != "GeminiError" {
@@ -523,8 +482,6 @@ extension GeminiDirectProvider {
           operation: "transcribe",
           requestMethod: request.httpMethod,
           requestURL: request.url,
-          requestHeaders: request.allHTTPHeaderFields,
-          requestBody: request.httpBody,
           startedAt: requestStart
         )
         LLMLogger.logFailure(
@@ -753,5 +710,4 @@ extension GeminiDirectProvider {
       batchId: batchId
     )
   }
-
 }

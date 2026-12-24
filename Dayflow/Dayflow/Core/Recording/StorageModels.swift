@@ -135,7 +135,8 @@ struct LLMCall: Codable, Sendable {
   let output: String?
 }
 
-// DB record for llm_calls table
+/// One row of the llm_calls table: how a call went, never what was sent or answered.
+/// Prompts and answers hold text from the screen, and nothing in this fork reads them back.
 struct LLMCallDBRecord: Sendable {
   let batchId: Int64?
   let callGroupId: String?
@@ -148,26 +149,9 @@ struct LLMCallDBRecord: Sendable {
   let httpStatus: Int?
   let requestMethod: String?
   let requestURL: String?
-  let requestHeadersJSON: String?
-  let requestBody: String?
-  let responseHeadersJSON: String?
-  let responseBody: String?
   let errorDomain: String?
   let errorCode: Int?
   let errorMessage: String?
-}
-
-struct TimelineCardDebugEntry: Sendable {
-  let createdAt: Date?
-  let batchId: Int64?
-  let day: String
-  let startTime: String
-  let endTime: String
-  let category: String
-  let subcategory: String?
-  let title: String
-  let summary: String?
-  let detailedSummary: String?
 }
 
 struct TimelineReviewRatingSegment: Sendable {
@@ -175,24 +159,6 @@ struct TimelineReviewRatingSegment: Sendable {
   let startTs: Int
   let endTs: Int
   let rating: String
-}
-
-struct LLMCallDebugEntry: Sendable {
-  let createdAt: Date?
-  let batchId: Int64?
-  let callGroupId: String?
-  let attempt: Int
-  let provider: String
-  let model: String?
-  let operation: String
-  let status: String
-  let latencyMs: Int?
-  let httpStatus: Int?
-  let requestMethod: String?
-  let requestURL: String?
-  let requestBody: String?
-  let responseBody: String?
-  let errorMessage: String?
 }
 
 // Add TimelineCardShell struct for the new save function
@@ -259,15 +225,6 @@ struct TimelineMetadata: Codable {
   let appSites: AppSites?
   let isBackupGenerated: Bool?
   let idle: IdleCardMetadata?
-}
-
-struct AnalysisBatchDebugEntry: Sendable {
-  let id: Int64
-  let status: String
-  let startTs: Int
-  let endTs: Int
-  let createdAt: Date?
-  let reason: String?
 }
 
 // Extended TimelineCard with timestamp fields for internal use

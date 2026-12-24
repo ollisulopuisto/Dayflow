@@ -19,9 +19,6 @@ protocol AnalysisManaging {
   func reprocessDay(
     _ day: String, progressHandler: @escaping (String) -> Void,
     completion: @escaping (Result<Void, Error>) -> Void)
-  func reprocessSpecificBatches(
-    _ batchIds: [Int64], progressHandler: @escaping (String) -> Void,
-    completion: @escaping (Result<Void, Error>) -> Void)
   func reprocessBatch(
     _ batchId: Int64, stepHandler: @escaping (LLMProcessingStep) -> Void,
     completion: @escaping (Result<Void, Error>) -> Void)
@@ -196,7 +193,6 @@ final class AnalysisManager: AnalysisManaging {
       var processedCount = 0
 
       for (index, batchId) in batchIds.enumerated() {
-
         let batchStartTime = Date()
         let elapsedTotal = Date().timeIntervalSince(overallStartTime)
 
@@ -269,137 +265,6 @@ final class AnalysisManager: AnalysisManaging {
         progressHandler(summary)
         completion(.success(()))
       }
-    }
-  }
-
-  func reprocessSpecificBatches(
-    _ batchIds: [Int64], progressHandler: @escaping (String) -> Void,
-    completion: @escaping (Result<Void, Error>) -> Void
-  ) {
-    queue.async { [weak self] in
-      guard let self = self else {
-        completion(
-          .failure(
-            NSError(
-              domain: "AnalysisManager", code: 1,
-              userInfo: [NSLocalizedDescriptionKey: "Manager deallocated"])))
-        return
-      }
-
-      let overallStartTime = Date()
-      var batchTimings: [(batchId: Int64, duration: TimeInterval)] = []
-
-      DispatchQueue.main.async {
-        progressHandler("Preparing to reprocess \(batchIds.count) selected batches...")
-      }
-
-      let allBatches = self.store.allBatches()
-      let existingBatchIds = Set(allBatches.map { $0.id })
-      let orderedBatchIds = batchIds.filter { existingBatchIds.contains($0) }
-
-      guard !orderedBatchIds.isEmpty else {
-        completion(
-          .failure(
-            NSError(
-              domain: "AnalysisManager", code: 3,
-              userInfo: [NSLocalizedDescriptionKey: "Could not find batch information"])))
-        return
-      }
-
-      // Delete observations so they can be regenerated
-      // Note: We don't delete timeline cards here - LLMService.processBatch's
-      // replaceTimelineCardsInRange() handles atomic card replacement, keeping
-      // the old card visible until new cards are ready
-      self.store.deleteObservations(forBatchIds: orderedBatchIds)
-
-      let resetBatchIdSet = Set(self.store.resetBatchStatuses(forBatchIds: orderedBatchIds))
-      let batchesToProcess = orderedBatchIds.filter { resetBatchIdSet.contains($0) }
-
-      guard !batchesToProcess.isEmpty else {
-        DispatchQueue.main.async { progressHandler("No eligible batches found to reprocess.") }
-        completion(
-          .failure(
-            NSError(
-              domain: "AnalysisManager", code: 4,
-              userInfo: [NSLocalizedDescriptionKey: "No eligible batches found to reprocess"])))
-        return
-      }
-
-      DispatchQueue.main.async {
-        progressHandler("Processing \(batchesToProcess.count) batches...")
-      }
-
-      // Process batches
-      var processedCount = 0
-
-      for (index, batchId) in batchesToProcess.enumerated() {
-        let batchStartTime = Date()
-        let elapsedTotal = Date().timeIntervalSince(overallStartTime)
-
-        DispatchQueue.main.async {
-          progressHandler(
-            "Processing batch \(index + 1) of \(batchesToProcess.count)... (Total elapsed: \(self.formatDuration(elapsedTotal)))"
-          )
-        }
-
-        self.queueLLMRequest(batchId: batchId, isReprocess: true)
-
-        // Wait for batch to complete (check status periodically)
-        var isCompleted = false
-        while !isCompleted {
-          Thread.sleep(forTimeInterval: 2.0)  // Check every 2 seconds
-
-          let allBatches = self.store.allBatches()
-          if let batch = allBatches.first(where: { $0.id == batchId }) {
-            switch batch.status {
-            case "completed", "analyzed":
-              isCompleted = true
-              processedCount += 1
-              let batchDuration = Date().timeIntervalSince(batchStartTime)
-              batchTimings.append((batchId: batchId, duration: batchDuration))
-              DispatchQueue.main.async {
-                progressHandler(
-                  "✓ Batch \(index + 1) completed in \(self.formatDuration(batchDuration))")
-              }
-            case "failed", "failed_empty", "skipped_short":
-              // These are acceptable end states
-              isCompleted = true
-              processedCount += 1
-              let batchDuration = Date().timeIntervalSince(batchStartTime)
-              batchTimings.append((batchId: batchId, duration: batchDuration))
-              DispatchQueue.main.async {
-                progressHandler(
-                  "⚠️ Batch \(index + 1) ended with status '\(batch.status)' after \(self.formatDuration(batchDuration))"
-                )
-              }
-            case "processing":
-              // Still processing, continue waiting
-              break
-            default:
-              // Unexpected status, but continue
-              break
-            }
-          }
-        }
-      }
-
-      // Summary
-      let totalDuration = Date().timeIntervalSince(overallStartTime)
-      let avgDuration =
-        batchTimings.isEmpty
-        ? 0 : batchTimings.reduce(0) { $0 + $1.duration } / Double(batchTimings.count)
-
-      DispatchQueue.main.async {
-        progressHandler(
-          """
-          ✅ Reprocessing complete!
-          • Processed: \(processedCount) of \(batchesToProcess.count) batches
-          • Total time: \(self.formatDuration(totalDuration))
-          • Average time per batch: \(self.formatDuration(avgDuration))
-          """)
-      }
-
-      completion(.success(()))
     }
   }
 
