@@ -14,10 +14,6 @@ struct GoalReviewCard: View {
     kind == .focus ? theme.sheetFocusHeader : theme.sheetDistractionHeader
   }
 
-  private var iconName: String {
-    kind == .focus ? "DayGoalFocus" : "DayGoalDistraction"
-  }
-
   private var succeeded: Bool {
     switch kind {
     case .focus:

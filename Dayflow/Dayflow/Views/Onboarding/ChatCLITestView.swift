@@ -464,10 +464,6 @@ enum CLITool: String, CaseIterable {
     }
   }
 
-  var versionCommand: String {
-    "\(executableName) --version"
-  }
-
   var installURL: URL? {
     switch self {
     case .codex:
@@ -516,18 +512,6 @@ enum CLIDetectionState: Equatable {
       return String(localized: "Not installed")
     case .failed:
       return String(localized: "Error")
-    }
-  }
-
-  var detailMessage: String? {
-    switch self {
-    case .installed(let version):
-      return version.trimmingCharacters(in: .whitespacesAndNewlines)
-    case .failed(let message):
-      let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-      return trimmed.isEmpty ? nil : trimmed
-    default:
-      return nil
     }
   }
 }

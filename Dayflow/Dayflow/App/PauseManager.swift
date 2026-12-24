@@ -103,14 +103,6 @@ final class PauseManager: ObservableObject {
     return remaining > 0 ? Int(ceil(remaining)) : 0
   }
 
-  /// Formatted remaining time for display (e.g., "14:59")
-  var remainingTimeFormatted: String? {
-    guard let seconds = remainingSeconds, seconds > 0 else { return nil }
-    let mins = seconds / 60
-    let secs = seconds % 60
-    return String(format: "%d:%02d", mins, secs)
-  }
-
   private var timer: Timer?
 
   private init() {

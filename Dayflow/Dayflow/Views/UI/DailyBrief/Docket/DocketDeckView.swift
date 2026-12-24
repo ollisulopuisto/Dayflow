@@ -63,7 +63,6 @@ struct DocketDeckView: View {
   static let buttonHeight: CGFloat = 62
   /// Card, gap and buttons: the deck's height before the foot row.
   static let height: CGFloat = cardHeight + buttonGap + buttonHeight
-  static let footHeight: CGFloat = 16 + 39
   private static let swipeThreshold: CGFloat = 100
   private static let wheelStep: CGFloat = 90
 

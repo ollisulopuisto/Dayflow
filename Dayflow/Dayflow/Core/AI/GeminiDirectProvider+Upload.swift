@@ -127,31 +127,6 @@ extension GeminiDirectProvider {
     return false
   }
 
-  func uploadSimple(data: Data, mimeType: String) async throws -> String {
-    var request = URLRequest(url: URL(string: fileEndpoint)!)
-    request.httpMethod = "POST"
-    request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
-    request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-
-    let requestStart = Date()
-    let (responseData, response) = try await LLMURLSession.uploadData(data, for: request)
-    let requestDuration = Date().timeIntervalSince(requestStart)
-    let statusCode = (response as? HTTPURLResponse)?.statusCode
-    logCallDuration(operation: "upload.simple", duration: requestDuration, status: statusCode)
-
-    if let json = try JSONSerialization.jsonObject(with: responseData) as? [String: Any],
-      let file = json["file"] as? [String: Any],
-      let uri = file["uri"] as? String
-    {
-      return uri
-    }
-    // Log unexpected response to help debugging
-    logGeminiFailure(context: "uploadSimple", response: response, data: responseData, error: nil)
-    throw NSError(
-      domain: "GeminiError", code: 3,
-      userInfo: [NSLocalizedDescriptionKey: "Failed to parse upload response"])
-  }
-
   func uploadResumable(fileURL: URL, fileSize: Int64, mimeType: String) async throws -> String {
     print("📤 Starting resumable video upload:")
     print("   Size: \(fileSize / 1024) KB")
@@ -265,5 +240,4 @@ extension GeminiDirectProvider {
     logGeminiFailure(context: "getFileStatus", response: response, data: data, error: nil)
     return "UNKNOWN"
   }
-
 }

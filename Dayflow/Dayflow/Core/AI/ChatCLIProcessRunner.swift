@@ -631,31 +631,6 @@ struct ChatCLIProcessRunner {
     return URL(fileURLWithPath: String(stderr[range])).standardizedFileURL
   }
 
-  func isProjectScopedCodexConfig(_ configURL: URL, workingDirectory: URL) -> Bool {
-    let targetPath = configURL.standardizedFileURL.path
-    var currentDirectory = workingDirectory.standardizedFileURL
-
-    while true {
-      let candidatePath =
-        currentDirectory
-        .appendingPathComponent(".codex", isDirectory: true)
-        .appendingPathComponent("config.toml")
-        .standardizedFileURL
-        .path
-      if candidatePath == targetPath {
-        return true
-      }
-
-      let parent = currentDirectory.deletingLastPathComponent().standardizedFileURL
-      if parent.path == currentDirectory.path {
-        break
-      }
-      currentDirectory = parent
-    }
-
-    return false
-  }
-
   func makeCodexFallbackContext(
     fromInvalidTransportStderr stderr: String,
     workingDirectory: URL,
@@ -808,10 +783,9 @@ struct ChatCLIProcessRunner {
     switch tool {
     case .codex:
       // Streaming runs are saved as Codex sessions because callers resume them (chat, card
-      // corrections, Flow). Codex keeps every saved session in ~/.codex/sessions forever,
-      // attached images included, so a caller whose session holds screenshots must delete
-      // it with CodexSessionCleanup once nothing will resume it, as Flow does when it stops.
-      // One-off runs go through `run`, which doesn't save them at all (see `--ephemeral`).
+      // corrections). Codex keeps every saved session in ~/.codex/sessions forever, attached
+      // images included, so never attach screenshots here. One-off runs go through `run`,
+      // which doesn't save them at all (see `--ephemeral`).
       if let sessionId = sessionId {
         cmdParts.append(contentsOf: [
           "exec", "resume", LoginShellRunner.shellEscape(sessionId), "--skip-git-repo-check", "--json",

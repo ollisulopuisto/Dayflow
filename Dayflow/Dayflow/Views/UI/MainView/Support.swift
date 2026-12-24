@@ -129,10 +129,6 @@ extension MainView {
     }
   }
 
-  var shellAnimation: Animation {
-    return .spring(duration: 0.28, bounce: 0)
-  }
-
   var timelineModeSwitchAnimation: Animation {
     .spring(response: 0.26, dampingFraction: 0.84)
   }

@@ -159,16 +159,6 @@ enum TimelineActivityLoader {
     }
   }
 
-  static func shouldDisplay(_ card: TimelineCard, storageManager: StorageManaging) -> Bool {
-    guard card.title == "Processing failed" else { return true }
-    return isRetryableFailedCard(card, storageManager: storageManager)
-  }
-
-  static func isRetryableFailedCard(_ card: TimelineCard, storageManager: StorageManaging) -> Bool {
-    guard card.title == "Processing failed", let batchId = card.batchId else { return false }
-    return hasRetrySourceScreenshots(for: batchId, storageManager: storageManager)
-  }
-
   static func displayableCards(
     _ cards: [TimelineCard],
     storageManager: StorageManaging
@@ -195,13 +185,6 @@ enum TimelineActivityLoader {
       storageManager.screenshotsForBatches(failedBatchIds).compactMap { batchId, screenshots in
         screenshots.contains(where: \.isAvailable) ? batchId : nil
       })
-  }
-
-  private static func hasRetrySourceScreenshots(
-    for batchId: Int64,
-    storageManager: StorageManaging
-  ) -> Bool {
-    storageManager.screenshotsForBatch(batchId).contains(where: \.isAvailable)
   }
 
   static func buildActivities(from cards: [TimelineCard]) -> [TimelineActivity] {

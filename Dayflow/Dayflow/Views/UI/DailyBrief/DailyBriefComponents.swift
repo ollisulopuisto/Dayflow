@@ -68,11 +68,6 @@ enum DailyBriefColors {
       endPoint: .bottom
     )
   }
-
-  /// Opaque color the header painting fades into.
-  static func pageTop(_ theme: DayflowTheme) -> Color {
-    theme.isDark ? Color(hex: "272A3C") : Color(hex: "FBF8F7")
-  }
 }
 
 // MARK: - Dates
@@ -242,23 +237,6 @@ struct DailyBriefAppIcon: View {
       size: size,
       cornerRadius: 3
     )
-  }
-}
-
-/// App icon plus readable name, e.g. "[icon] Figma".
-struct DailyBriefAppChip: View {
-  let app: String
-
-  @Environment(\.dayflowTheme) private var theme
-
-  var body: some View {
-    HStack(spacing: 5) {
-      DailyBriefAppIcon(app: app, size: 13)
-      Text(DailyBriefApps.displayName(app))
-        .font(DailyBriefFonts.sans(12))
-        .foregroundStyle(DailyBriefColors.muted(theme))
-        .lineLimit(1)
-    }
   }
 }
 

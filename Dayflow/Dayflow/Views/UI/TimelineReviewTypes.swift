@@ -33,12 +33,6 @@ final class TimelineReviewTimeCache {
   }
 }
 
-let cachedReviewTimeFormatter: DateFormatter = {
-  let formatter = DateFormatter()
-  formatter.timeStyle = .short
-  return formatter
-}()
-
 // MARK: - Adaptive palette
 
 /// Timeline review surfaces and text resolve per appearance; the rating,

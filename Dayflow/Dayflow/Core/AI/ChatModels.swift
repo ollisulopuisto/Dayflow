@@ -73,14 +73,4 @@ struct ChatWorkStatus: Sendable, Equatable {
     if !trimmedThinking.isEmpty { return true }
     return tools.contains { !$0.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   }
-
-  var hasErrors: Bool {
-    if stage == .error { return true }
-    if tools.contains(where: { $0.state == .failed }) { return true }
-    if let message = errorMessage, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    {
-      return true
-    }
-    return false
-  }
 }

@@ -161,10 +161,6 @@ struct WeekTimelineGridView: View {
     DateFormatter.yyyyMMdd.string(from: timelineDisplayDate(from: selectedDate))
   }
 
-  private var weekAutoScrollKey: String {
-    DateFormatter.yyyyMMdd.string(from: weekRange.weekStart)
-  }
-
   private func effectiveHeight(for item: WeekPositionedActivity) -> CGFloat {
     guard hoveredCardID == item.id else { return item.height }
     let measured = measuredExpandedHeights[item.id] ?? item.height

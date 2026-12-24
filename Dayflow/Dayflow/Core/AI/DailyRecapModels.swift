@@ -193,25 +193,6 @@ struct DailyStandupGenerationMetadata: Codable, Equatable, Sendable {
     provider: .dayflow,
     generatedAt: nil
   )
-
-  var displayLabel: String {
-    switch provider {
-    case .dayflow:
-      return String(localized: "Dayflow backend")
-    case .local:
-      return modelOrTool ?? String(localized: "Local")
-    case .gemini:
-      return modelOrTool.flatMap(GeminiModel.init(rawValue:))?.displayName
-        ?? modelOrTool ?? String(localized: "Gemini")
-    case .chatgpt:
-      return modelOrTool == "gpt-5.6-sol"
-        ? String(localized: "GPT-5.6 Sol") : String(localized: "GPT-6 Astra")
-    case .claude:
-      return String(localized: "Claude Opus")
-    case .none:
-      return String(localized: "No provider")
-    }
-  }
 }
 
 struct DailyBulletItem: Identifiable, Codable, Equatable, Sendable {
@@ -235,16 +216,6 @@ struct DailyStandupDraft: Codable, Equatable, Sendable {
     tasks: [DailyBulletItem(text: DailyStandupPlaceholder.notGeneratedMessage)],
     blockersTitle: "Blockers",
     blockersBody: DailyStandupPlaceholder.notGeneratedMessage,
-    generation: nil
-  )
-
-  static let todayPlaceholder = DailyStandupDraft(
-    highlightsTitle: "Yesterday's highlights",
-    highlights: [DailyBulletItem(text: DailyStandupPlaceholder.todayNotGeneratedMessage)],
-    tasksTitle: "Today's tasks",
-    tasks: [DailyBulletItem(text: DailyStandupPlaceholder.todayNotGeneratedMessage)],
-    blockersTitle: "Blockers",
-    blockersBody: DailyStandupPlaceholder.todayNotGeneratedMessage,
     generation: nil
   )
 

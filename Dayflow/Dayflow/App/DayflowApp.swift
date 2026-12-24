@@ -192,7 +192,6 @@ struct DayflowApp: App {
   @StateObject private var networkCoordinator = NetworkAccessCoordinator.shared
   @StateObject private var providerConsentCoordinator = ProviderConsentCoordinator.shared
   @AppStorage(DayflowAppearance.storageKey) private var appearance: DayflowAppearance = .system
-  @AppStorage("useBlankUI") private var useBlankUI = false
   @State private var showVideoLaunch = LaunchIntro.shouldPlayAtLaunch
   @State private var contentOpacity = LaunchIntro.shouldPlayAtLaunch ? 0.0 : 1.0
   @State private var contentScale = LaunchIntro.shouldPlayAtLaunch ? 0.98 : 1.0
@@ -290,7 +289,6 @@ struct DayflowApp: App {
             .transition(.move(edge: .trailing).combined(with: .opacity))
             .zIndex(10)
         }
-
       }
       .animation(
         .spring(response: 0.34, dampingFraction: 0.88), value: surveyCenter.activeSurvey?.id
@@ -334,7 +332,6 @@ struct DayflowApp: App {
         updaterManager: updaterManager)
     }
     .defaultSize(width: 1200, height: 800)
-
   }
 
   private var hasPendingNotificationNavigation: Bool {

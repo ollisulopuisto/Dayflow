@@ -94,16 +94,5 @@ import SwiftUI
       scaleEffect(enabled && isPressed ? pressedScale : 1)
         .animation(animation, value: isPressed)
     }
-
-    func pointingHandCursorWithHoverScale(
-      enabled: Bool = true,
-      scale: CGFloat = 1.01,
-      animation: Animation = .spring(response: 0.24, dampingFraction: 0.82),
-      reassertOnPressEnd: Bool = true
-    ) -> some View {
-      _ = reassertOnPressEnd
-      return hoverScaleEffect(enabled: enabled, scale: scale, animation: animation)
-        .pointingHandCursor(enabled: enabled)
-    }
   }
 #endif

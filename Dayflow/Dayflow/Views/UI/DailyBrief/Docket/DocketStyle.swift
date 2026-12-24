@@ -46,11 +46,6 @@ final class DocketUIState: ObservableObject {
     }
     return false
   }
-
-  /// Seconds since the entrance started.
-  func entranceElapsed(at date: Date = Date()) -> Double {
-    date.timeIntervalSince(entranceStart)
-  }
 }
 
 // MARK: - Motion

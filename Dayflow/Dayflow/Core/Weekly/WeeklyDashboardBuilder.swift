@@ -111,76 +111,6 @@ enum WeeklyDashboardBuilder {
     }
   }
 
-  private static func buildHighlights(from facts: [WeeklyCardFact]) -> WeeklyHighlightsSnapshot {
-    let highlights =
-      facts
-      .filter { !$0.isSystem && !$0.isIdle }
-      .sorted(by: factDurationSort)
-      .prefix(3)
-      .map { fact in
-        WeeklyHighlight(
-          id: "highlight-\(fact.id)",
-          tag: shortened(fact.categoryName.uppercased(), maxLength: 18),
-          text: cardNarrative(for: fact.card, maxLength: 170)
-        )
-      }
-
-    return WeeklyHighlightsSnapshot(highlights: Array(highlights))
-  }
-
-  private static func buildSuggestions(from facts: [WeeklyCardFact]) -> WeeklySuggestionsSnapshot {
-    let workFacts = facts.filter { !$0.isSystem && !$0.isIdle }
-    let groupedByCategory = Dictionary(grouping: workFacts, by: \.categoryKey)
-
-    let topLevelUpdates = groupedByCategory.values
-      .map { facts in
-        let minutes = facts.reduce(0) { $0 + $1.durationMinutes }
-        let representative = facts.sorted(by: factDurationSort).first
-        return WeeklyCategoryAggregate(
-          key: facts.first?.categoryKey ?? otherKey,
-          name: facts.first?.categoryName ?? "Work",
-          minutes: minutes,
-          count: facts.count,
-          representative: representative
-        )
-      }
-      .sorted {
-        if $0.minutes == $1.minutes {
-          return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-        }
-        return $0.minutes > $1.minutes
-      }
-      .prefix(4)
-      .map { aggregate in
-        WeeklySuggestionEntry(
-          id: "top-level-\(aggregate.key)",
-          label: aggregate.name,
-          detail: topLevelDetail(for: aggregate)
-        )
-      }
-
-    let nextSteps =
-      workFacts
-      .sorted(by: factDurationSort)
-      .prefix(3)
-      .map { fact in
-        WeeklySuggestionEntry(
-          id: "next-step-\(fact.id)",
-          label: fact.categoryName,
-          detail:
-            "Pick up from \(shortTitle(fact.card.title)): \(cardNarrative(for: fact.card, maxLength: 120))"
-        )
-      }
-
-    return WeeklySuggestionsSnapshot(
-      title: String(localized: "1:1 suggestions"),
-      topLevelUpdatesTitle: String(localized: "Top level updates"),
-      topLevelUpdates: Array(topLevelUpdates),
-      nextStepsTitle: String(localized: "Next steps"),
-      nextSteps: Array(nextSteps)
-    )
-  }
-
   private static func appKind(
     for appName: String,
     categoryName: String,
@@ -372,15 +302,6 @@ enum WeeklyDashboardBuilder {
     }
   }
 
-  private static func topLevelDetail(for aggregate: WeeklyCategoryAggregate) -> String {
-    let duration = durationText(aggregate.minutes)
-    let sessionLabel = aggregate.count == 1 ? "session" : "sessions"
-    let summary =
-      aggregate.representative.map { cardNarrative(for: $0.card, maxLength: 105) }
-      ?? "No summary available."
-    return "Spent \(duration) across \(aggregate.count) \(sessionLabel). \(summary)"
-  }
-
   static func durationText(_ minutes: Int) -> String {
     let hours = minutes / 60
     let remainingMinutes = minutes % 60
@@ -394,45 +315,6 @@ enum WeeklyDashboardBuilder {
     return String(localized: "\(minutes)m")
   }
 
-  private static func cardNarrative(for card: TimelineCard, maxLength: Int) -> String {
-    let title = shortTitle(card.title)
-    let body = firstUsefulSentence(from: [card.detailedSummary, card.summary, card.title])
-
-    if body.localizedCaseInsensitiveContains(title) || title == "Untitled" {
-      return shortened(body, maxLength: maxLength)
-    }
-
-    return shortened("\(title): \(body)", maxLength: maxLength)
-  }
-
-  private static func shortTitle(_ title: String) -> String {
-    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    return shortened(trimmed.isEmpty ? String(localized: "Untitled") : trimmed, maxLength: 54)
-  }
-
-  private static func firstUsefulSentence(from values: [String]) -> String {
-    let text =
-      values
-      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-      .first { !$0.isEmpty } ?? "No summary available."
-    let collapsed =
-      text
-      .replacingOccurrences(of: "\n", with: " ")
-      .replacingOccurrences(of: "  ", with: " ")
-
-    if let sentence = collapsed.split(separator: ".").first, !sentence.isEmpty {
-      return String(sentence) + "."
-    }
-
-    return collapsed
-  }
-
-  private static func shortened(_ value: String, maxLength: Int) -> String {
-    guard value.count > maxLength else { return value }
-    return String(value.prefix(max(maxLength - 3, 1))).trimmingCharacters(
-      in: .whitespacesAndNewlines) + "..."
-  }
-
   private static func stableCardID(_ card: TimelineCard) -> String {
     if let recordId = card.recordId {
       return "card-\(recordId)"
@@ -443,13 +325,6 @@ enum WeeklyDashboardBuilder {
   private static func displayName(_ value: String, fallback: String) -> String {
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? fallback : trimmed
-  }
-
-  private static func factDurationSort(_ lhs: WeeklyCardFact, _ rhs: WeeklyCardFact) -> Bool {
-    if lhs.durationMinutes == rhs.durationMinutes {
-      return lhs.startMinute < rhs.startMinute
-    }
-    return lhs.durationMinutes > rhs.durationMinutes
   }
 
   private static func isDistractionCard(_ card: TimelineCard, categoryName: String) -> Bool {
@@ -516,14 +391,6 @@ enum WeeklyDashboardBuilder {
       }
       .joined(separator: " ")
   }
-}
-
-private struct WeeklyCategoryAggregate {
-  let key: String
-  let name: String
-  let minutes: Int
-  let count: Int
-  let representative: WeeklyCardFact?
 }
 
 private struct WeeklyAppIdentity {

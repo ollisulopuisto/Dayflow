@@ -125,6 +125,24 @@ class UpstreamMergeContractTests(unittest.TestCase):
                 self.assertRegex(action, r'@[0-9a-f]{40}$', f'{path.name}: pin {action} to a commit')
         self.assertNotIn('contents: write', (workflows / 'build-macos.yml').read_text())
 
+    def test_flow_media_stays_out(self):
+        """The fork has no Flow, and its videos and pictures added 60 MB to every download."""
+        app = ROOT / 'Dayflow/Dayflow'
+        media = [path for path in [*app.glob('Videos/*'), *app.glob('Assets.xcassets/**/*.imageset')]
+                 if re.match(r'flow', path.name, re.IGNORECASE)]
+        self.assertEqual([path.name for path in media], [])
+
+    def test_every_named_image_exists(self):
+        """A missing picture draws nothing and only logs a warning, so nobody would notice."""
+        app = ROOT / 'Dayflow/Dayflow'
+        available = {path.stem for path in app.glob('Assets.xcassets/**/*.imageset')}
+        missing = []
+        for path in app.rglob('*.swift'):
+            for name in re.findall(r'\b(?:Image\(|NSImage\(named: )"([\w-]+)"', path.read_text()):
+                if name not in available:
+                    missing.append(f'{path.relative_to(ROOT)}: {name}')
+        self.assertEqual(missing, [])
+
     def test_no_unresolved_conflicts(self):
         result = subprocess.run(['git', 'diff', '--check', 'HEAD'], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

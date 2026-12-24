@@ -50,7 +50,6 @@ enum WeeklyPalette {
   static let rowBorder = adaptive(hex("E5E4E3"), hex("4E4E4E"))
   static let divider = adaptive(hex("E5DFD9"), hex("4E4E4E"))
   static let axis = adaptive(hex("5A534C", alpha: 0.9), hex("DDDDDD"))
-  static let axisSoft = adaptive(hex("C9C2BC"), NSColor.white.withAlphaComponent(0.25))
   static let emptyCell = adaptive(hex("989898", alpha: 0.1), NSColor.white.withAlphaComponent(0.08))
   static let swatchNeutral = adaptive(hex("CFC7C1"), hex("6E6E6E"))
   static let softAccentFill = adaptive(hex("FFF5EA"), hex("F77952", alpha: 0.18))
@@ -494,18 +493,6 @@ struct WeeklyView: View {
     }
   }
 
-  private func lockWeeklyAccess() {
-    NotificationService.shared.cancelWeeklyUnlockNotification()
-    notificationState = .idle
-    weeklyAccessProgress = WeeklyAccessProgressSnapshot(
-      completedBatchCount: StorageManager.shared.countCompletedAnalysisBatchesForWeeklyAccess()
-    )
-
-    withAnimation(.easeInOut(duration: 0.22)) {
-      isManuallyLocked = true
-    }
-  }
-
   private func exportFileName(_ graphicSlug: String) -> String {
     let weekSlug = weekRange.title
       .lowercased()
@@ -719,7 +706,6 @@ private struct WeeklyAdaptiveLayout {
   static let topRowHeight: CGFloat = 300
   static let topRowSpacing: CGFloat = 27
   static let workflowHeight: CGFloat = 292
-  static let suggestionsHeight: CGFloat = 328
   static let treemapHeight: CGFloat = 549
   static let heatmapHeight: CGFloat = 238
   static let dataGateHeight: CGFloat = 360

@@ -72,10 +72,6 @@ enum BrowserFamily: String, Sendable {
     guard let identifier, !identifier.isEmpty else { return nil }
     return bundleIdentifiers[identifier.lowercased()]
   }
-
-  static var isKnownBrowser: (String?) -> Bool {
-    { family(forBundleIdentifier: $0) != nil }
-  }
 }
 
 /// The labels read off one browser window. Each field is optional because a

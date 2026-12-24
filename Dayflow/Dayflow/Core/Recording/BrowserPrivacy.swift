@@ -251,12 +251,6 @@ enum BrowserPrivacy {
     return Target(kind: kind, bundleID: bundleID, pid: app.processIdentifier)
   }
 
-  /// The state of the frontmost window when it belongs to a supported browser, otherwise nil.
-  static func frontmostBrowserState() async -> State? {
-    guard let target = await MainActor.run(body: { frontmostTarget() }) else { return nil }
-    return await AppleScriptQueue.perform { try? state(of: target).get() }
-  }
-
   private static func state(of target: Target) -> Result<State, CheckFailure> {
     switch target.kind {
     case .chromium:

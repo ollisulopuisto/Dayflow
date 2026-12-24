@@ -146,50 +146,6 @@ final class ShellEnvironment: @unchecked Sendable {
     return nil
   }
 
-  /// A section for the support debug log. Every captured variable is a path, a locale or a
-  /// socket, so values are printed (with the home folder shortened to ~), except mise's
-  /// internal record, which is long and unreadable.
-  func diagnosticsText() -> String {
-    let snapshot = current()
-    let home = FileManager.default.homeDirectoryForCurrentUser.path
-    func tidy(_ text: String) -> String {
-      text.replacingOccurrences(of: home, with: "~")
-    }
-
-    let readAt = ISO8601DateFormatter().string(from: snapshot.readAt)
-    let exitCode = snapshot.exitCode.map(String.init) ?? "none"
-    var lines = ["--- Shell environment (used to launch Claude and Codex) ---"]
-    lines.append(
-      "Read \(readAt) | \(snapshot.shellPath) | \(snapshot.outcome.rawValue) | "
-        + "\(snapshot.durationMs)ms | exit \(exitCode)")
-    lines.append(
-      "Launch mode: "
-        + (snapshot.usesCapturedEnvironment ? "captured environment" : "login shell fallback"))
-    lines.append("PATH source: \(snapshot.pathSource)")
-
-    for name in Self.diagnosticNames where name != "PATH" {
-      guard let value = snapshot.shellValues[name] else { continue }
-      lines.append(name == "__MISE_DIFF" ? "\(name) is set" : "\(name)=\(tidy(value))")
-    }
-    let otherCount = snapshot.shellValues.keys.filter { !Self.diagnosticNames.contains($0) }.count
-    lines.append("Other variables from the shell: \(otherCount)")
-
-    lines.append("PATH used:")
-    for entry in (snapshot.launchEnvironment["PATH"] ?? "").split(separator: ":") {
-      lines.append("  \(tidy(String(entry)))")
-    }
-
-    for cli in ["claude", "codex"] {
-      lines.append("\(cli): \(executablePath(named: cli).map(tidy) ?? "not on PATH")")
-    }
-
-    if !snapshot.extraOutput.isEmpty {
-      let sample = Self.visible(String(snapshot.extraOutput.prefix(300)))
-      lines.append("Shell printed outside the markers: \(tidy(sample))")
-    }
-    return lines.joined(separator: "\n")
-  }
-
   // MARK: - Reading the shell
 
   private struct ShellRead {
@@ -476,18 +432,5 @@ final class ShellEnvironment: @unchecked Sendable {
     if text.isEmpty { return "none" }
     if text.contains("]1337;") { return "iterm2" }
     return "other"
-  }
-
-  /// Makes escape codes readable in the debug log, e.g. ESC becomes \x1B.
-  private static func visible(_ text: String) -> String {
-    var result = ""
-    for scalar in text.unicodeScalars {
-      if scalar.value < 0x20 && scalar != "\n" && scalar != "\t" {
-        result += String(format: "\\x%02X", scalar.value)
-      } else {
-        result.unicodeScalars.append(scalar)
-      }
-    }
-    return result
   }
 }

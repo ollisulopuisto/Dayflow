@@ -556,10 +556,6 @@ final class ProvidersSettingsViewModel: ObservableObject {
     return true
   }
 
-  func canAssignPrimary(_ providerId: LLMProviderID) -> Bool {
-    canModifyRouting && providerId != routing.primary && isProviderConfigured(providerId)
-  }
-
   func canAssignSecondary(_ providerId: LLMProviderID) -> Bool {
     guard canModifyRouting else { return false }
     guard isProviderConfigured(providerId) else { return false }
@@ -694,11 +690,6 @@ final class ProvidersSettingsViewModel: ObservableObject {
     localModelId = LocalModelPreferences.defaultModelId(for: .ollama)
     localAPIKey = ""
     showLocalModelUpgradeBanner = false
-  }
-
-  var backupProviderDisplayName: String {
-    guard let backupProvider = routing.secondary else { return String(localized: "Not configured") }
-    return providerDisplayName(backupProvider)
   }
 
   @discardableResult

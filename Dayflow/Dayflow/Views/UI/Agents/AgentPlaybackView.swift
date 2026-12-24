@@ -145,7 +145,6 @@ struct AgentPlaybackView: View {
       Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
   }
-
 }
 
 private struct AgentPlaybackWebView: NSViewRepresentable {
@@ -483,7 +482,6 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
     properties["failure_category"] = category.rawValue
     properties["will_try_fallback"] =
       !isFallback && hasCachedPinnedVersion
-    AgentPlaybackDiagnostics.record(message: message, output: output, properties: properties)
     properties["error_message"] = message
     properties["process_output"] = output
     if launchStartedAt != nil {

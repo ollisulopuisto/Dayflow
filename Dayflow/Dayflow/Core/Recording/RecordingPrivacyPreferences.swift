@@ -64,17 +64,6 @@ enum RecordingPrivacyPreferences {
     return normalizedIdentifiers(from: stored)
   }
 
-  static func blockedApplicationsText(defaults: UserDefaults = .standard) -> String {
-    blockedApplicationIdentifiers(defaults: defaults).joined(separator: "\n")
-  }
-
-  static func saveBlockedApplicationsText(
-    _ text: String,
-    defaults: UserDefaults = .standard
-  ) {
-    saveBlockedApplicationIdentifiers(identifiers(from: text), defaults: defaults)
-  }
-
   static func saveBlockedApplicationIdentifiers(
     _ identifiers: [String],
     defaults: UserDefaults = .standard

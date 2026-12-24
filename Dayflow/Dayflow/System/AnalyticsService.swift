@@ -380,13 +380,6 @@ final class AnalyticsService {
     }
   }
 
-  func alias(_ aliasId: String) {
-    guard isStarted, isOptedIn else { return }
-    Task.detached(priority: .utility) {
-      PostHogSDK.shared.alias(aliasId)
-    }
-  }
-
   func registerSuperProperties(_ props: [String: Any]) {
     guard isStarted, isOptedIn else { return }
     let sanitized = sanitize(props)

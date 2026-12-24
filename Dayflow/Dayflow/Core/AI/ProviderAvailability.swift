@@ -109,12 +109,6 @@ final class ProviderHoldStore: @unchecked Sendable {
     return holds[provider]
   }
 
-  var hasHolds: Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    return !holds.isEmpty
-  }
-
   /// Starts a hold, or pushes the next attempt further out when the provider failed again.
   /// Returns true when the hold is new.
   @discardableResult
