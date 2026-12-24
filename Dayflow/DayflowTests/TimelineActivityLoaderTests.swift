@@ -426,10 +426,10 @@ final class TimelineHourAndMonthBehaviorTests: XCTestCase {
 }
 
 final class SettingsTabOrderTests: XCTestCase {
-  func testAccountIsSecondToLastAndStorageIsTheDefault() {
+  func testTabOrderHasNoAccountTabAndStorageIsTheDefault() {
     XCTAssertEqual(
       SettingsView.SettingsTab.allCases.map(\.rawValue),
-      ["storage", "network", "privacy", "permissions", "providers", "aiTools", "data", "account", "other"])
+      ["storage", "network", "privacy", "permissions", "providers", "aiTools", "data", "other"])
     XCTAssertEqual(SettingsView.SettingsTab.defaultTab, .storage)
   }
 }

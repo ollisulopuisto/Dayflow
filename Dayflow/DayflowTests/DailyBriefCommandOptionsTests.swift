@@ -182,7 +182,6 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
     XCTAssertEqual(DailyBriefGenerator.Provider(llmProvider: .chatGPT), .chatGPT)
     XCTAssertEqual(DailyBriefGenerator.Provider(llmProvider: .gemini), .gemini)
     XCTAssertNil(DailyBriefGenerator.Provider(llmProvider: .local))
-    XCTAssertNil(DailyBriefGenerator.Provider(llmProvider: .dayflow))
 
     XCTAssertEqual(DailyBriefGenerator.Provider.claude.parts, [.docket, .extras])
     XCTAssertTrue(DailyBriefGenerator.Provider.claude.includesDocket)

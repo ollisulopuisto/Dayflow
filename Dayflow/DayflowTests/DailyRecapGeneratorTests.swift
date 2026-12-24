@@ -36,20 +36,18 @@ final class DailyRecapGeneratorTests: XCTestCase {
     XCTAssertTrue(prompt.contains("Return exactly one JSON object and nothing before or after it."))
   }
 
-  func testDailyGenerationRequestEncodesPreferredOutputLanguage() throws {
-    let request = DayflowDailyGenerationRequest(
-      day: "2026-04-08",
-      cardsText: "Cards",
-      observationsText: "Observations",
-      priorDailyText: "Prior",
-      preferencesText: "{}",
-      preferredOutputLanguage: "Japanese"
-    )
+  func testHostedProviderIsNoLongerOffered() throws {
+    XCTAssertFalse(DailyRecapProvider.allCases.contains(.dayflow))
+    XCTAssertFalse(DailyRecapProvider.dayflow.canGenerate)
 
-    let data = try JSONEncoder().encode(request)
-    let jsonObject = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let suiteName = "DailyRecapGeneratorTests.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    try LLMProviderRoutingStore.save(LLMProviderRouting(primary: .claude), to: defaults)
+    defaults.set("dayflow", forKey: "dailyRecapProvider_v1")
+    defaults.set(true, forKey: "isDailyUnlocked")
 
-    XCTAssertEqual(jsonObject["preferred_output_language"] as? String, "Japanese")
+    XCTAssertEqual(DailyRecapProvider.load(from: defaults), .claude)
   }
 
   func testSourceResolverAllowsFridayForMondayWhenWeekendHasNoActivity() throws {

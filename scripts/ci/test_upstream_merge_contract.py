@@ -92,6 +92,23 @@ class UpstreamMergeContractTests(unittest.TestCase):
         self.assertLess(handoff.index('alert.runModal()'), handoff.index('try await ProviderConsentGate.requireCLI(tool)'))
         self.assertIn('agent.threadLink(thread: threadID, folder: folder)', handoff)
 
+    def test_paid_plan_and_account_code_stays_out(self):
+        """The fork is free software without accounts; an upstream merge must not bring them back."""
+        app = ROOT / 'Dayflow/Dayflow'
+        banned = re.compile(
+            r'Dayflow Pro\b|Dayflow Plus\b|DayflowPro|DayflowAuthManager|DayflowBackendProvider'
+            r'|SettingsAccountSection|SettingsReferralProgram|openAccountSettings|(?i:stripe (?:billing|checkout))'
+            r'|entitlements\.plan')
+        found = []
+        for path in [*app.rglob('*.swift'), app / 'Localizable.xcstrings']:
+            for number, line in enumerate(path.read_text().splitlines(), 1):
+                if banned.search(line):
+                    found.append(f'{path.relative_to(ROOT)}:{number}: {line.strip()[:120]}')
+        self.assertEqual(found, [])
+        providers = (app / 'Core/AI/LLMTypes.swift').read_text()
+        provider_ids = providers[providers.index('enum LLMProviderID'):]
+        self.assertNotIn('case dayflow', provider_ids)
+
     def test_no_unresolved_conflicts(self):
         result = subprocess.run(['git', 'diff', '--check', 'HEAD'], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
