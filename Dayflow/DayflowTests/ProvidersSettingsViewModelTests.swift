@@ -24,6 +24,8 @@ final class ProvidersSettingsViewModelTests: XCTestCase {
   ]
 
   private var savedDefaults: [String: Any?] = [:]
+  private var savedLocalAPIKey: String?
+  private let localKeychainProvider = KeychainBackedSetting.localAPIKey.keychainProvider
 
   override func setUp() {
     super.setUp()
@@ -31,9 +33,15 @@ final class ProvidersSettingsViewModelTests: XCTestCase {
       uniqueKeysWithValues: defaultKeys.map { ($0, UserDefaults.standard.object(forKey: $0)) }
     )
     defaultKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+    savedLocalAPIKey = KeychainManager.shared.retrieve(for: localKeychainProvider)
+    KeychainManager.shared.delete(for: localKeychainProvider)
   }
 
   override func tearDown() {
+    KeychainManager.shared.delete(for: localKeychainProvider)
+    if let savedLocalAPIKey {
+      KeychainManager.shared.store(savedLocalAPIKey, for: localKeychainProvider)
+    }
     defaultKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
     for (key, value) in savedDefaults {
       if let value {

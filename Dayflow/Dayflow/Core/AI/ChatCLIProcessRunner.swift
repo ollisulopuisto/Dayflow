@@ -839,6 +839,7 @@ struct ChatCLIProcessRunner {
       cmdParts.append(LoginShellRunner.shellEscape(prompt))
 
     case .claude:
+      try ClaudeChatQueryTool.shared.install()
       cmdParts = Self.removingUnsupportedClaudeFlags(
         buildClaudeStreamingCommandParts(
           prompt: prompt,
@@ -1323,9 +1324,9 @@ struct ChatCLIProcessRunner {
     if let reasoningEffort {
       cmdParts.append(contentsOf: ["--effort", LoginShellRunner.shellEscape(reasoningEffort)])
     }
-    if profile == nil && !disableTools {
-      cmdParts.append("--dangerously-skip-permissions")
-    } else if profile == nil {
+    // Never `--dangerously-skip-permissions`: prompts carry text that was on screen. With tools
+    // left on, Claude's own permission rules apply, and a headless run can't grant more.
+    if profile == nil && disableTools {
       cmdParts.append("--allowedTools")
       cmdParts.append(LoginShellRunner.shellEscape("[]"))
     }
@@ -1418,7 +1419,8 @@ struct ChatCLIProcessRunner {
     prompt: String,
     model: String?,
     reasoningEffort: String?,
-    sessionId: String?
+    sessionId: String?,
+    queryTool: ClaudeChatQueryTool = .shared
   ) -> [String] {
     var cmdParts = [
       "claude", "-p", "--output-format", "stream-json", "--verbose",
@@ -1433,8 +1435,16 @@ struct ChatCLIProcessRunner {
     if let reasoningEffort {
       cmdParts.append(contentsOf: ["--effort", LoginShellRunner.shellEscape(reasoningEffort)])
     }
-    cmdParts.append("--dangerously-skip-permissions")
-    cmdParts.append("--strict-mcp-config")
+    // The chat may only query the timeline (see ClaudeChatQueryTool). The user's own settings
+    // are left out because their allow rules would widen that.
+    cmdParts.append(contentsOf: [
+      "--tools", "Bash",
+      "--allowedTools", LoginShellRunner.shellEscape(queryTool.permissionRule),
+      "--permission-mode", "dontAsk",
+      "--setting-sources", LoginShellRunner.shellEscape(""),
+      "--append-system-prompt", LoginShellRunner.shellEscape(queryTool.systemPrompt),
+      "--strict-mcp-config",
+    ])
     cmdParts.append("--")
     cmdParts.append(LoginShellRunner.shellEscape(prompt))
     return cmdParts

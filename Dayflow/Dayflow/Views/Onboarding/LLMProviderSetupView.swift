@@ -829,12 +829,7 @@ struct LLMProviderSetupView: View {
   }
 
   func persistLocalAPIKey(_ value: String) {
-    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    if trimmed.isEmpty {
-      UserDefaults.standard.removeObject(forKey: "llmLocalAPIKey")
-    } else {
-      UserDefaults.standard.set(trimmed, forKey: "llmLocalAPIKey")
-    }
+    KeychainBackedSetting.localAPIKey.save(value)
   }
 
   func openGoogleAIStudio() {

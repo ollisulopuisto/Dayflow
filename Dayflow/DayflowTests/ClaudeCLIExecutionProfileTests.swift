@@ -169,7 +169,7 @@ final class ClaudeCLIExecutionProfileTests: XCTestCase {
     XCTAssertEqual(try argument(after: "--model", in: parts), LoginShellRunner.shellEscape("sonnet"))
     XCTAssertEqual(try argument(after: "--effort", in: parts), LoginShellRunner.shellEscape("medium"))
     XCTAssertEqual(parts.filter { $0 == "--effort" }.count, 1)
-    XCTAssertTrue(parts.contains("--dangerously-skip-permissions"))
+    XCTAssertFalse(parts.contains("--dangerously-skip-permissions"))
     XCTAssertTrue(parts.contains("--strict-mcp-config"))
     XCTAssertFalse(parts.contains("--safe-mode"))
     XCTAssertFalse(parts.contains("--bare"))

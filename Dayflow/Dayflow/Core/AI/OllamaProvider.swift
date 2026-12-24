@@ -32,10 +32,7 @@ final class OllamaProvider: @unchecked Sendable {
   }
   var customAPIKey: String? {
     guard injectedRuntimeConfiguration == nil else { return nil }
-    let trimmed =
-      UserDefaults.standard.string(forKey: "llmLocalAPIKey")?.trimmingCharacters(
-        in: .whitespacesAndNewlines) ?? ""
-    return trimmed.isEmpty ? nil : trimmed
+    return KeychainBackedSetting.localAPIKey.load()
   }
 
   // Get the actual local engine type for analytics tracking
