@@ -35,7 +35,8 @@ enum LegacyLLMProviderMigration {
   }
 
   private struct PrimarySelection {
-    let providerID: LLMProviderID
+    /// Nil when the main provider was the retired hosted one.
+    let providerID: LLMProviderID?
     let dayflowEndpointOverride: String?
     let localEndpointOverride: String?
   }
@@ -50,7 +51,9 @@ enum LegacyLLMProviderMigration {
       )
     )
 
-    let routing = LLMProviderRouting(primary: primary.providerID, secondary: secondary)
+    let routing =
+      primary.providerID.map { LLMProviderRouting(primary: $0, secondary: secondary) }
+      ?? RetiredHostedProvider.replacementRouting(backup: secondary)
     return Result(
       routing: routing,
       sharedPromptOverrides: sharedPromptOverrides(from: defaults),
@@ -87,13 +90,22 @@ enum LegacyLLMProviderMigration {
       )
     }
 
-    let providerID =
+    let selectedProvider = defaults.string(forKey: Key.selectedProvider)
+    if normalized(selectedProvider)?.lowercased() == RetiredHostedProvider.storedID {
+      return PrimarySelection(
+        providerID: nil,
+        dayflowEndpointOverride: nil,
+        localEndpointOverride: nil
+      )
+    }
+
+    let selectedID =
       providerID(
-        from: defaults.string(forKey: Key.selectedProvider),
+        from: selectedProvider,
         combinedChatCLITool: preferredChatCLITool(from: defaults)
       ) ?? .gemini
     return PrimarySelection(
-      providerID: providerID,
+      providerID: selectedID,
       dayflowEndpointOverride: nil,
       localEndpointOverride: nil
     )
@@ -112,7 +124,7 @@ enum LegacyLLMProviderMigration {
       )
     case .dayflowBackend(let endpoint):
       return PrimarySelection(
-        providerID: .dayflow,
+        providerID: nil,
         dayflowEndpointOverride: normalized(endpoint),
         localEndpointOverride: nil
       )
@@ -136,8 +148,6 @@ enum LegacyLLMProviderMigration {
     combinedChatCLITool: LegacyChatCLITool
   ) -> LLMProviderID? {
     switch normalized(rawValue)?.lowercased() {
-    case LLMProviderID.dayflow.rawValue:
-      return .dayflow
     case LLMProviderID.gemini.rawValue:
       return .gemini
     case LLMProviderID.chatGPT.rawValue:

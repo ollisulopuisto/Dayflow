@@ -44,7 +44,7 @@ final class LLMProviderRoutingTests: XCTestCase {
   func testSelectedProviderExactAndLegacyIDsMapToExactProviderIDs() throws {
     let defaults = try makeDefaults()
     let mappings: [(String, LLMProviderID)] = [
-      ("dayflow", .dayflow),
+      ("dayflow", .gemini),
       ("gemini", .gemini),
       ("chatgpt", .chatGPT),
       ("claude", .claude),
@@ -60,6 +60,60 @@ final class LLMProviderRoutingTests: XCTestCase {
       let migration = LegacyLLMProviderMigration.migrate(from: defaults)
 
       XCTAssertEqual(migration.routing.primary, expectedProviderID, storedValue)
+    }
+  }
+
+  func testLegacyHostedProviderHandsOverToTheSavedBackup() throws {
+    let defaults = try makeDefaults()
+    defaults.set("dayflow", forKey: LegacyLLMProviderMigration.Key.selectedProvider)
+    defaults.set("claude", forKey: LegacyLLMProviderMigration.Key.backupProvider)
+    XCTAssertEqual(
+      LegacyLLMProviderMigration.migrate(from: defaults).routing,
+      LLMProviderRouting(primary: .claude)
+    )
+
+    defaults.set("claude", forKey: LegacyLLMProviderMigration.Key.selectedProvider)
+    defaults.set("dayflow", forKey: LegacyLLMProviderMigration.Key.backupProvider)
+    XCTAssertEqual(
+      LegacyLLMProviderMigration.migrate(from: defaults).routing,
+      LLMProviderRouting(primary: .claude)
+    )
+  }
+
+  func testStoredRouteNamingTheHostedProviderStillLoads() throws {
+    let defaults = try makeDefaults()
+    let fixtures: [(String, LLMProviderRouting)] = [
+      (
+        #"{"schemaVersion":2,"primary":"dayflow","secondary":"chatgpt"}"#,
+        LLMProviderRouting(primary: .chatGPT)
+      ),
+      (#"{"schemaVersion":2,"primary":"dayflow"}"#, LLMProviderRouting(primary: .gemini)),
+      (
+        #"{"schemaVersion":2,"primary":"claude","secondary":"dayflow"}"#,
+        LLMProviderRouting(primary: .claude)
+      ),
+      (
+        #"{"schemaVersion":2,"primary":"claude","secondary":"local"}"#,
+        LLMProviderRouting(primary: .claude, secondary: .local)
+      ),
+    ]
+
+    for (fixture, expected) in fixtures {
+      defaults.set(Data(fixture.utf8), forKey: LLMProviderRoutingStore.storageKey)
+      XCTAssertEqual(try LLMProviderRoutingStore.load(from: defaults), expected, fixture)
+    }
+  }
+
+  func testStoredRouteWithAnUnknownProviderIsStillCorrupt() throws {
+    let defaults = try makeDefaults()
+    for fixture in [
+      #"{"schemaVersion":2,"primary":"nonsense"}"#,
+      #"{"schemaVersion":2,"primary":"claude","secondary":"nonsense"}"#,
+    ] {
+      defaults.set(Data(fixture.utf8), forKey: LLMProviderRoutingStore.storageKey)
+      XCTAssertThrowsError(try LLMProviderRoutingStore.load(from: defaults), fixture) {
+        XCTAssertEqual($0 as? LLMProviderRoutingStoreError, .corruptStoredValue)
+      }
     }
   }
 
@@ -131,7 +185,7 @@ final class LLMProviderRoutingTests: XCTestCase {
     try setLegacyProviderType(
       .dayflowBackend(endpoint: "  https://example.com/api  "), in: defaults)
     var migration = LegacyLLMProviderMigration.migrate(from: defaults)
-    XCTAssertEqual(migration.routing.primary, .dayflow)
+    XCTAssertEqual(migration.routing.primary, .gemini)
     XCTAssertEqual(migration.dayflowEndpointOverride, "https://example.com/api")
 
     try setLegacyProviderType(.ollamaLocal(endpoint: "http://localhost:9999"), in: defaults)
@@ -151,7 +205,7 @@ final class LLMProviderRoutingTests: XCTestCase {
     let defaults = try makeDefaults()
     let fixtures: [(String, LLMProviderID)] = [
       (#"{"geminiDirect":{}}"#, .gemini),
-      (#"{"dayflowBackend":{"endpoint":"https://example.com"}}"#, .dayflow),
+      (#"{"dayflowBackend":{"endpoint":"https://example.com"}}"#, .gemini),
       (#"{"ollamaLocal":{"endpoint":"http://localhost:9999"}}"#, .local),
       (#"{"chatGPTClaude":{}}"#, .chatGPT),
     ]
@@ -238,7 +292,7 @@ final class LLMProviderRoutingTests: XCTestCase {
 
     let routing = try LLMProviderRoutingStore.load(from: defaults)
 
-    XCTAssertEqual(routing, LLMProviderRouting(primary: .dayflow, secondary: .claude))
+    XCTAssertEqual(routing, LLMProviderRouting(primary: .claude))
     XCTAssertEqual(CodexPromptPreferences.load(from: defaults), sharedOverrides)
     XCTAssertEqual(ClaudePromptPreferences.load(from: defaults), sharedOverrides)
     XCTAssertEqual(DayflowEndpointPreferences.load(from: defaults), "https://example.com/api")
@@ -300,7 +354,7 @@ final class LLMProviderRoutingTests: XCTestCase {
 
     let routing = try LLMProviderRoutingStore.load(from: defaults)
 
-    XCTAssertEqual(routing, LLMProviderRouting(primary: .dayflow))
+    XCTAssertEqual(routing, LLMProviderRouting(primary: .gemini))
     XCTAssertEqual(
       CodexPromptPreferences.load(from: defaults),
       existingChatGPTOverrides

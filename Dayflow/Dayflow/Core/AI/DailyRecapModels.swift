@@ -1,6 +1,7 @@
 import Foundation
 
 enum DailyRecapProvider: String, Codable, CaseIterable, Sendable {
+  /// Upstream's hosted service. This fork doesn't offer it; the case only labels old recaps.
   case dayflow
   case local
   case gemini
@@ -10,7 +11,6 @@ enum DailyRecapProvider: String, Codable, CaseIterable, Sendable {
 
   private static let storageKey = "dailyRecapProvider_v1"
   static let allCases: [DailyRecapProvider] = [
-    .dayflow,
     .claude,
     .chatgpt,
     .gemini,
@@ -20,7 +20,7 @@ enum DailyRecapProvider: String, Codable, CaseIterable, Sendable {
 
   static func load(from defaults: UserDefaults = .standard) -> DailyRecapProvider {
     if let rawValue = defaults.string(forKey: storageKey),
-      let provider = DailyRecapProvider(rawValue: rawValue)
+      let provider = DailyRecapProvider(rawValue: rawValue), provider != .dayflow
     {
       return provider
     }
@@ -35,10 +35,6 @@ enum DailyRecapProvider: String, Codable, CaseIterable, Sendable {
   }
 
   private static func migrateInitialSelection(from defaults: UserDefaults) -> DailyRecapProvider {
-    if defaults.bool(forKey: "isDailyUnlocked") {
-      return .dayflow
-    }
-
     guard let providerID = (try? LLMProviderRoutingStore.load(from: defaults))?.primary else {
       return .none
     }
@@ -46,8 +42,6 @@ enum DailyRecapProvider: String, Codable, CaseIterable, Sendable {
     switch providerID {
     case .gemini:
       return .gemini
-    case .dayflow:
-      return .dayflow
     case .chatGPT:
       return .chatgpt
     case .claude:
@@ -100,7 +94,7 @@ enum DailyRecapProvider: String, Codable, CaseIterable, Sendable {
   var pickerSubtitle: String {
     switch self {
     case .dayflow:
-      return String(localized: "Uses Dayflow's hosted service for best performance.")
+      return String(localized: "Dayflow backend")
     case .local:
       return String(
         localized: "Uses Ollama, LM Studio, or another local-compatible server on this Mac.")
@@ -148,11 +142,7 @@ enum DailyRecapProvider: String, Codable, CaseIterable, Sendable {
   }
 
   var canGenerate: Bool {
-    self != .none
-  }
-
-  var usesDayflowInputs: Bool {
-    self == .dayflow
+    self != .none && self != .dayflow
   }
 
   private static func currentLocalModelID(from defaults: UserDefaults = .standard) -> String? {

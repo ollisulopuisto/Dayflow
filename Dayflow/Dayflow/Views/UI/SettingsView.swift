@@ -17,7 +17,6 @@ struct SettingsView: View {
     case providers
     case aiTools
     case data
-    case account
     case other
 
     static let defaultTab: SettingsTab = .storage
@@ -26,7 +25,6 @@ struct SettingsView: View {
 
     var title: String {
       switch self {
-      case .account: return String(localized: "Account")
       case .permissions: return String(localized: "Permissions")
       case .storage: return String(localized: "Storage")
       case .network: return String(localized: "Network")
@@ -110,7 +108,6 @@ struct SettingsView: View {
         .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
     }
     .onAppear {
-      DayflowAuthManager.shared.loadStoredSessionIfNeeded()
       providersViewModel.handleOnAppear()
       otherViewModel.refreshAnalyticsState()
       storageViewModel.refreshStorageIfNeeded(isStorageTab: selectedTab == .storage)
@@ -130,12 +127,6 @@ struct SettingsView: View {
       guard selectedTab != .providers else { return }
       withAnimation(.easeOut(duration: 0.18)) {
         selectedTab = .providers
-      }
-    }
-    .onReceive(NotificationCenter.default.publisher(for: .openAccountSettings)) { _ in
-      guard selectedTab != .account else { return }
-      withAnimation(.easeOut(duration: 0.18)) {
-        selectedTab = .account
       }
     }
   }
@@ -257,8 +248,6 @@ struct SettingsView: View {
     // actually exist (the sidebar is vertical, not left/right tabs).
     Group {
       switch selectedTab {
-      case .account:
-        SettingsAccountSection()
       case .permissions:
         SettingsPermissionsTabView()
       case .storage:

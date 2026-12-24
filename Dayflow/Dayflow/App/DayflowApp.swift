@@ -387,7 +387,6 @@ extension Notification.Name {
   static let showScreenRecordingPermissionNotice = Notification.Name(
     "showScreenRecordingPermissionNotice")
   static let openProvidersSettings = Notification.Name("openProvidersSettings")
-  static let openAccountSettings = Notification.Name("openAccountSettings")
   static let navigateToTimeline = Notification.Name("navigateToTimeline")
 }
 

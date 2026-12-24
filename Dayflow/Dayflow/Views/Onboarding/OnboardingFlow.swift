@@ -17,7 +17,6 @@ struct OnboardingFlow: View {
     LLMProviderID.gemini.rawValue
   @EnvironmentObject private var categoryStore: CategoryStore
   @State private var flowID = UUID().uuidString.lowercased()
-  @State private var routingSaveErrorMessage: String?
 
   private var selectedProviderID: LLMProviderID {
     LLMProviderID(rawValue: selectedProviderIDRawValue) ?? .gemini
@@ -120,9 +119,6 @@ struct OnboardingFlow: View {
           flowID: flowID,
           flowVariant: "production_onboarding",
           onSelect: { providerID in
-            if providerID == .dayflow, !saveRouting(primary: providerID) {
-              return
-            }
             selectedProviderIDRawValue = providerID.rawValue
 
             var props: [String: Any] = [
@@ -134,9 +130,6 @@ struct OnboardingFlow: View {
               props["local_engine"] = localEngine
             }
             AnalyticsService.shared.capture("llm_provider_selected", props)
-            if providerID == .dayflow {
-              recordCurrentProvider(providerID)
-            }
             advance(extraProps: props)
           }
         )
@@ -153,7 +146,7 @@ struct OnboardingFlow: View {
             setStep(.llmSelection)
           },
           onComplete: { configuredProviderID in
-            guard saveRouting(primary: configuredProviderID, presentsError: false) else {
+            guard saveRouting(primary: configuredProviderID) else {
               return false
             }
             // Keep the stored selection in sync if the user switched CLI tools mid-setup
@@ -171,10 +164,7 @@ struct OnboardingFlow: View {
       case .screen:
         ScreenRecordingPermissionView(
           onBack: {
-            // Go back to llmSetup, or llmSelection if they picked dayflow
-            let backStep: OnboardingStep =
-              (selectedProviderID == .dayflow) ? .llmSelection : .llmSetup
-            setStep(backStep)
+            setStep(.llmSetup)
           },
           onNext: { advance() }
         )
@@ -240,37 +230,13 @@ struct OnboardingFlow: View {
       // Background at parent level - fills entire window!
       OnboardingBackdrop()
     }
-    .alert(
-      "Couldn't save your provider",
-      isPresented: Binding(
-        get: { routingSaveErrorMessage != nil },
-        set: { isPresented in
-          if !isPresented {
-            routingSaveErrorMessage = nil
-          }
-        }
-      )
-    ) {
-      Button("OK", role: .cancel) {
-        routingSaveErrorMessage = nil
-      }
-    } message: {
-      Text(routingSaveErrorMessage ?? String(localized: "Please try again."))
-    }
   }
 
-  private func saveRouting(
-    primary providerID: LLMProviderID,
-    presentsError: Bool = true
-  ) -> Bool {
+  private func saveRouting(primary providerID: LLMProviderID) -> Bool {
     do {
       try LLMProviderRoutingStore.save(LLMProviderRouting(primary: providerID))
       return true
     } catch {
-      if presentsError {
-        routingSaveErrorMessage = String(
-          localized: "Dayflow couldn't save this provider. Please try again.")
-      }
       AnalyticsService.shared.capture(
         "llm_provider_routing_save_failed",
         [
@@ -337,9 +303,7 @@ struct OnboardingFlow: View {
       savedStepRawValue = step.rawValue
     case .llmSelection:
       markStepCompleted(step, extraProps: extraProps)
-      let nextStep: OnboardingStep =
-        (selectedProviderID == .dayflow) ? .screen : .llmSetup
-      setStep(nextStep)
+      setStep(.llmSetup)
     case .llmSetup:
       markStepCompleted(step)
       setStep(.screen)

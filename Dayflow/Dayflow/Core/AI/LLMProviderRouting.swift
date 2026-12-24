@@ -18,6 +18,18 @@ struct LLMProviderRouting: Codable, Equatable {
   }
 }
 
+/// Upstream's hosted, paid provider. This fork doesn't offer it, but settings saved by an
+/// upstream build can still name it.
+enum RetiredHostedProvider {
+  static let storedID = "dayflow"
+
+  /// The route to use when the main provider was the hosted one: the saved backup takes over,
+  /// or Gemini, the same default as when nothing is saved.
+  static func replacementRouting(backup: LLMProviderID?) -> LLMProviderRouting {
+    LLMProviderRouting(primary: backup ?? .gemini)
+  }
+}
+
 enum LLMProviderRoutingStoreError: Error, Equatable {
   case corruptStoredValue
   case unsupportedSchemaVersion(Int)
@@ -152,19 +164,42 @@ enum LLMProviderRoutingStore {
       throw LLMProviderRoutingStoreError.corruptStoredValue
     }
 
-    let routing: LLMProviderRouting
+    let stored: StoredRouting
     do {
-      routing = try JSONDecoder().decode(LLMProviderRouting.self, from: data)
+      stored = try JSONDecoder().decode(StoredRouting.self, from: data)
     } catch {
       throw LLMProviderRoutingStoreError.corruptStoredValue
     }
 
-    guard routing.schemaVersion == LLMProviderRouting.currentSchemaVersion else {
-      throw LLMProviderRoutingStoreError.unsupportedSchemaVersion(routing.schemaVersion)
+    guard stored.schemaVersion == LLMProviderRouting.currentSchemaVersion else {
+      throw LLMProviderRoutingStoreError.unsupportedSchemaVersion(stored.schemaVersion)
     }
-    guard routing.secondary != routing.primary else {
+    guard stored.secondary != stored.primary else {
       throw LLMProviderRoutingStoreError.invalidRouting
     }
-    return routing
+
+    var secondary: LLMProviderID?
+    if let rawID = stored.secondary, rawID != RetiredHostedProvider.storedID {
+      secondary = try providerID(fromStored: rawID)
+    }
+    if stored.primary == RetiredHostedProvider.storedID {
+      return RetiredHostedProvider.replacementRouting(backup: secondary)
+    }
+    return LLMProviderRouting(
+      primary: try providerID(fromStored: stored.primary), secondary: secondary)
+  }
+
+  /// The saved route with plain IDs, so one that names the retired hosted provider still loads.
+  private struct StoredRouting: Decodable {
+    let schemaVersion: Int
+    let primary: String
+    let secondary: String?
+  }
+
+  private static func providerID(fromStored rawID: String) throws -> LLMProviderID {
+    guard let providerID = LLMProviderID(rawValue: rawID) else {
+      throw LLMProviderRoutingStoreError.corruptStoredValue
+    }
+    return providerID
   }
 }

@@ -13,7 +13,6 @@ import Foundation
 
 enum TimelineFailureKind: String {
   // Actionable: the user has to do something before timelines resume.
-  case dayflowProRequired = "dayflow_pro_required"
   case providerLoginExpired = "provider_login_expired"
   case cliNotInstalled = "cli_not_installed"
   case cliOutdated = "cli_outdated"
@@ -37,7 +36,7 @@ enum TimelineFailureKind: String {
   /// provider fails the same way, whichever model or step it's for.
   var failsEveryRequestToProvider: Bool {
     switch self {
-    case .dayflowProRequired, .providerLoginExpired, .cliNotInstalled, .cliOutdated,
+    case .providerLoginExpired, .cliNotInstalled, .cliOutdated,
       .localEngineOffline, .apiKeyProblem, .usageLimitHit, .outOfCredits, .paymentPastDue,
       .geoBlocked, .accountBlocked, .notConfigured:
       return true
@@ -50,7 +49,6 @@ enum TimelineFailureKind: String {
 
 enum TimelineFailureToastDestination: String {
   case providers
-  case account
 }
 
 struct TimelineFailureToastContent {
@@ -81,10 +79,6 @@ struct TimelineFailureClassification {
     let catchUp = "Dayflow will catch up automatically once that's done."
 
     switch kind {
-    case .dayflowProRequired:
-      return
-        "Dayflow's own AI needs an active Pro plan. Subscribe, or switch to another provider in Settings. \(catchUp)"
-
     case .providerLoginExpired:
       if let fix = signInFix(for: provider) {
         return "\(provider) is signed out. \(fix.cardSentence) \(catchUp)"
@@ -157,7 +151,6 @@ struct TimelineFailureClassification {
 
   /// Title for the timeline card of a batch that is waiting for the provider to be fixed.
   func waitingCardTitle(fallbackProviderLabel: String?) -> String {
-    if kind == .dayflowProRequired { return "Waiting for Dayflow Pro" }
     if kind == .notConfigured { return "Waiting for an AI provider" }
     return "Waiting for \(resolvedProvider(fallbackProviderLabel))"
   }
@@ -167,22 +160,12 @@ struct TimelineFailureClassification {
   func toastContent(fallbackProviderLabel: String?) -> TimelineFailureToastContent? {
     let provider = resolvedProvider(fallbackProviderLabel)
     var content = baseToastContent(provider: provider)
-    content?.providerName = kind == .dayflowProRequired ? "Dayflow" : provider
+    content?.providerName = provider
     return content
   }
 
   private func baseToastContent(provider: String) -> TimelineFailureToastContent? {
     switch kind {
-    case .dayflowProRequired:
-      return TimelineFailureToastContent(
-        title: "Dayflow's AI needs a Pro plan",
-        body:
-          "Your account doesn't have an active Pro plan, so recent activity hasn't been turned into cards. Subscribe, or switch to a free provider like Gemini.",
-        steps: [],
-        command: nil,
-        destination: .account
-      )
-
     case .providerLoginExpired:
       guard let fix = signInFix(for: provider) else {
         return TimelineFailureToastContent(
@@ -414,7 +397,6 @@ struct TimelineFailureClassification {
     case "chatgpt", "codex": return "ChatGPT"
     case "claude": return "Claude"
     case "local", "ollama": return "Ollama/LM Studio"
-    case "dayflow": return "Dayflow"
     case "openai_compatible": return "your custom provider"
     default: return label
     }
@@ -466,7 +448,7 @@ enum TimelineFailureClassifier {
   /// Providers whose NSError code is the HTTP status of the failed request.
   private static let httpStatusErrorDomains: Set<String> = [
     "GeminiError", "GeminiProvider", "GeminiDirectProvider", "GemmaBackupProvider",
-    "DayflowBackend", "OpenAICompatibleProvider",
+    "OpenAICompatibleProvider",
   ]
 
   /// Dayflow's own checks on a model's reply. Some of these types are private to their
@@ -512,13 +494,8 @@ enum TimelineFailureClassifier {
   private static func kind(forHTTPStatusOf error: Error) -> TimelineFailureKind? {
     let nsError = error as NSError
     guard httpStatusErrorDomains.contains(nsError.domain) else { return nil }
-    if nsError.domain == "DayflowBackend" {
-      if nsError.code == 402 { return .dayflowProRequired }
-      if nsError.code == 401 || nsError.code == 403 { return .providerLoginExpired }
-    } else {
-      if nsError.code == 401 { return .apiKeyProblem }
-      if nsError.code == 402 { return .outOfCredits }
-    }
+    if nsError.code == 401 { return .apiKeyProblem }
+    if nsError.code == 402 { return .outOfCredits }
     if (500...599).contains(nsError.code) || nsError.code == 408 || nsError.code == 429 {
       return .transient
     }
@@ -566,7 +543,6 @@ enum TimelineFailureClassifier {
         "invalid duration",
       ]
     ),
-    (.dayflowProRequired, ["dayflow pro is required"]),
     (
       .providerLoginExpired,
       [

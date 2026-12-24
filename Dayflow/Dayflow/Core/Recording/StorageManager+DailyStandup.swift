@@ -60,43 +60,6 @@ extension StorageManager {
     }
   }
 
-  func fetchRecentDailyStandups(limit: Int, excludingDay: String? = nil) -> [DailyStandupEntry] {
-    guard limit > 0 else { return [] }
-
-    return
-      (try? timedRead("fetchRecentDailyStandups(limit:\(limit))") { db in
-        let rows: [Row]
-        if let excludingDay, !excludingDay.isEmpty {
-          rows = try Row.fetchAll(
-            db,
-            sql: """
-                  SELECT standup_day, payload_json, created_at, updated_at
-                  FROM daily_standup_entries
-                  WHERE standup_day != ?
-                  ORDER BY updated_at DESC
-                  LIMIT ?
-              """, arguments: [excludingDay, limit])
-        } else {
-          rows = try Row.fetchAll(
-            db,
-            sql: """
-                  SELECT standup_day, payload_json, created_at, updated_at
-                  FROM daily_standup_entries
-                  ORDER BY updated_at DESC
-                  LIMIT ?
-              """, arguments: [limit])
-        }
-
-        return rows.map { row in
-          DailyStandupEntry(
-            standupDay: row["standup_day"],
-            payloadJSON: row["payload_json"],
-            createdAt: row["created_at"],
-            updatedAt: row["updated_at"]
-          )
-        }
-      }) ?? []
-  }
 
   func fetchAllDailyStandups(excludingDay: String? = nil) -> [DailyStandupEntry] {
     return

@@ -12,6 +12,10 @@
 - View Release Notes appears once, in Help, with Shift-Command-N. Check for Updates… stays in the app menu, and the status-bar menu item now has the same ellipsis.
 - Reset Onboarding… moved from the app menu to Help. It now asks before it quits, with Cancel as the default button for Return and Escape, and Shift-Command-R no longer resets onboarding without warning.
 
+### Removed
+- Everything paid: Dayflow Pro and Plus, trials, billing, referral rewards, the Dayflow account and sign-in, and the hosted AI provider and hosted Daily recap that needed them. Settings no longer has an Account tab and onboarding no longer offers a plan. Published builds of this fork never had an address for that service, so nothing that worked is lost. Every remaining feature is free; Claude, ChatGPT, Gemini, OpenAI-compatible endpoints and local models work as before.
+- A saved setup that used Dayflow Pro switches to its backup provider, or to Gemini when there is none. Old Daily recaps stay readable.
+
 ### Fixed
 - Splitting one activity into several cards no longer counts as missing time. The check rejected correct splits, cards ending up to three minutes early and splits across midnight, so Codex, Gemini and OpenAI-compatible providers were asked again or failed for nothing.
 - The first-use consent prompt names OpenRouter, Requesty and SiliconFlow for the addresses their presets use, instead of "your OpenAI-compatible endpoint".

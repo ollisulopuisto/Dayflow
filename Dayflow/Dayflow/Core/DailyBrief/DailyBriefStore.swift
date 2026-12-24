@@ -23,13 +23,6 @@ final class DailyBriefStore: ObservableObject {
 
   // MARK: - Access
 
-  /// Signed-in Dayflow account emails that always get the brief, whatever their
-  /// provider and the kill switch say.
-  static let allowlistedEmails: Set<String> = [
-    "zhengyu.j.liu@gmail.com",
-    "maggiechangjx@gmail.com",
-  ]
-
   /// PostHog kill switch. The brief runs unless this flag comes back explicitly
   /// false, so a missing flag, flags that haven't loaded yet, or analytics being
   /// off all leave it on. To turn it off, keep the flag active and set its rollout
@@ -93,17 +86,11 @@ final class DailyBriefStore: ObservableObject {
 
   /// Which provider writes the Daily brief for the user's current timeline setup,
   /// or nil when their primary provider doesn't support Daily briefs.
-  /// Allowlisted emails still get the brief even on other providers (falling back to Claude).
   var activeProvider: DailyBriefGenerator.Provider? {
     if let primary = (try? LLMProviderRoutingStore.load())?.primary,
       let supported = DailyBriefGenerator.Provider(llmProvider: primary)
     {
       return supported
-    }
-    if let email = DayflowAuthManager.shared.signedInEmail?.lowercased(),
-      Self.allowlistedEmails.contains(email)
-    {
-      return .claude
     }
     return nil
   }
@@ -113,14 +100,9 @@ final class DailyBriefStore: ObservableObject {
     activeProvider?.includesDocket ?? false
   }
 
-  /// Whether this user can get the brief at all: allowlisted, or Claude Code / ChatGPT (Codex) /
+  /// Whether this user can get the brief at all: Claude Code / ChatGPT (Codex) /
   /// Gemini is their main timeline provider and the kill switch isn't off.
   var isEligible: Bool {
-    if let email = DayflowAuthManager.shared.signedInEmail?.lowercased(),
-      Self.allowlistedEmails.contains(email)
-    {
-      return true
-    }
     guard activeProvider != nil else { return false }
     // Upstream gates this on a remote kill switch. This fork takes no remote flags, so the
     // Settings toggle and a supported provider are the only conditions.
