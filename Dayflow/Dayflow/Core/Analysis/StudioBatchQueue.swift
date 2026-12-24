@@ -139,7 +139,6 @@ final class StudioUploadScheduler: @unchecked Sendable {
 /// Analysis remains on the Studio; this client sends only resized JPEG copies.
 enum StudioBatchQueue {
   private static let endpointKey = "studioBatchQueueURL"
-  private static let tokenKey = "studioBatchQueueToken"
   private static let deviceKey = "studioBatchQueueDeviceID"
   private static let maxImagesPerBatch = 15
   private static let loadDecisionLogKey = "studioQueueLoadDecisionLog.v1"
@@ -333,7 +332,7 @@ enum StudioBatchQueue {
       request.timeoutInterval = 180
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.setValue(deviceID, forHTTPHeaderField: "X-Dayflow-Device")
-      if let token = UserDefaults.standard.string(forKey: tokenKey), !token.isEmpty {
+      if let token = KeychainBackedSetting.studioQueueToken.load() {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
       }
       request.httpBody = body
@@ -401,7 +400,7 @@ enum StudioBatchQueue {
       URLQueryItem(name: "device_id", value: deviceID)
     ]))
     request.timeoutInterval = 60
-    if let token = UserDefaults.standard.string(forKey: tokenKey), !token.isEmpty {
+    if let token = KeychainBackedSetting.studioQueueToken.load() {
       request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     }
     URLSession.shared.dataTask(with: request) { data, response, error in
@@ -453,7 +452,7 @@ enum StudioBatchQueue {
     var request = URLRequest(url: endpoint.appendingPathComponent("v1/ack"))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    if let token = UserDefaults.standard.string(forKey: tokenKey), !token.isEmpty {
+    if let token = KeychainBackedSetting.studioQueueToken.load() {
       request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     }
     request.httpBody = try? JSONSerialization.data(withJSONObject: ["job_id": jobID, "device_id": deviceID])

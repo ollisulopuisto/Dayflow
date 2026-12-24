@@ -3,7 +3,8 @@ import SwiftUI
 struct SettingsStorageTabView: View {
   @ObservedObject var viewModel: StorageSettingsViewModel
   @AppStorage("studioBatchQueueURL") private var studioQueueURL = ""
-  @AppStorage("studioBatchQueueToken") private var studioQueueToken = ""
+  @State private var studioQueueToken = ""
+  @State private var studioQueueTokenSaveFailed = false
   @AppStorage("studioBatchWindowStart") private var batchWindowStart = "07:00"
   @AppStorage("studioBatchWindowEnd") private var batchWindowEnd = "01:00"
   @AppStorage("studioBatchDurationMinutes") private var batchDurationMinutes = 15
@@ -58,6 +59,21 @@ struct SettingsStorageTabView: View {
             .font(.custom("Figtree", size: 13)).fontWeight(.semibold)
           SecureField(String(localized: "Required; use the same secret configured on the Studio"), text: $studioQueueToken)
             .textFieldStyle(.roundedBorder)
+            .onAppear { studioQueueToken = KeychainBackedSetting.studioQueueToken.load() ?? "" }
+            .onChange(of: studioQueueToken) {
+              // Loading the saved token also lands here; don't write it back.
+              guard studioQueueToken != (KeychainBackedSetting.studioQueueToken.load() ?? "")
+              else { return }
+              studioQueueTokenSaveFailed =
+                !KeychainBackedSetting.studioQueueToken.save(studioQueueToken)
+            }
+          if studioQueueTokenSaveFailed {
+            SettingsMetadata(
+              text: String(
+                localized:
+                  "Couldn't save your API key to Keychain. Please unlock Keychain and try again.")
+            )
+          }
         }
         HStack(spacing: 16) {
           scheduleField(String(localized: "Start"), value: $batchWindowStart)

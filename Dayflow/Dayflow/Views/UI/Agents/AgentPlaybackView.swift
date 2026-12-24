@@ -182,7 +182,10 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
   let usage = AgentPlaybackUsage()
   private var launchStartedAt: TimeInterval?
   private var attemptStartedAt = ProcessInfo.processInfo.systemUptime
-  private var requestedVersion = "latest"
+  /// The AgentPlayback release this Dayflow build runs. npm never changes a published version
+  /// and this one has no dependencies, so a new or hijacked release can't run until someone
+  /// has read it and raised the number here.
+  static let pinnedVersion = "1.2.1"
   private var fallbackFromAttempt: String?
   private var launchDay: String?
 
@@ -275,7 +278,7 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
     } else if process != nil && launchDay != Date().getDayInfoFor4AMBoundary().dayString {
       // Dayflow can run for days, but the server scans today only at startup and the
       // page keeps the day it loaded. Relaunch after the 4 AM rollover so today is
-      // rescanned and a newer AgentPlayback release is picked up.
+      // rescanned.
       start()
     }
   }
@@ -283,10 +286,10 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
   func start() {
     launchDay = Date().getDayInfoFor4AMBoundary().dayString
     fallbackFromAttempt = nil
-    launch(version: "latest", offline: false)
+    launch(offline: false)
   }
 
-  private func launch(version requestedVersion: String, offline: Bool) {
+  private func launch(offline: Bool) {
     stop()
     stoppedWhileIdle = false
     error = nil
@@ -295,7 +298,6 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
     pageLoaded = false
     version = nil
     isFallback = offline
-    self.requestedVersion = requestedVersion
     attemptStartedAt = ProcessInfo.processInfo.systemUptime
     launchStartedAt = attemptStartedAt
     AnalyticsService.shared.capture(
@@ -348,7 +350,7 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
       wrapperArgument = "-e \(LoginShellRunner.shellEscape(wrapper))"
     }
     let command = "node \(wrapperArgument) \"$(command -v agentplayback)\""
-    let package = LoginShellRunner.shellEscape("agentplayback@\(requestedVersion)")
+    let package = LoginShellRunner.shellEscape("agentplayback@\(Self.pinnedVersion)")
     process.arguments = [
       "-l", "-i", "-c",
       """
@@ -480,7 +482,7 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
     properties["login_shell"] = LoginShellRunner.userLoginShell.lastPathComponent
     properties["failure_category"] = category.rawValue
     properties["will_try_fallback"] =
-      !isFallback && UserDefaults.standard.string(forKey: versionKey) != nil
+      !isFallback && hasCachedPinnedVersion
     AgentPlaybackDiagnostics.record(message: message, output: output, properties: properties)
     properties["error_message"] = message
     properties["process_output"] = output
@@ -491,13 +493,18 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
     } else {
       AnalyticsService.shared.capture("agentplayback_runtime_failed", properties)
     }
-    if !isFallback, let saved = UserDefaults.standard.string(forKey: versionKey) {
+    if !isFallback, hasCachedPinnedVersion {
       fallbackFromAttempt = attempt.uuidString
-      launch(version: saved, offline: true)
+      launch(offline: true)
     } else {
       stop()
       error = message
     }
+  }
+
+  /// The pinned version has worked here before, so npm can start it from its cache offline.
+  private var hasCachedPinnedVersion: Bool {
+    UserDefaults.standard.string(forKey: versionKey) == Self.pinnedVersion
   }
 
   @objc private func stop() {
@@ -577,7 +584,7 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
   private var launchProperties: [String: Any] {
     var properties: [String: Any] = ["mode": isFallback ? "cached_fallback" : "latest"]
     properties["attempt_id"] = attempt.uuidString
-    properties["requested_version"] = requestedVersion
+    properties["requested_version"] = Self.pinnedVersion
     properties["attempt_elapsed_seconds"] = ProcessInfo.processInfo.systemUptime - attemptStartedAt
     if let fallbackFromAttempt { properties["fallback_from_attempt_id"] = fallbackFromAttempt }
     if let version { properties["agentplayback_version"] = version }

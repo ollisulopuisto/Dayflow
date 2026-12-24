@@ -139,7 +139,15 @@ final class ProvidersSettingsViewModel: ObservableObject {
   private var pendingSetupRole: ProviderRoutingRole?
   private var suppressLocalSettingsPersistence = false
 
-  init() {
+  private let keychain: OpenAICompatibleKeychainStoring
+  private let localAPIKeySetting: KeychainBackedSetting
+
+  init(keychain: OpenAICompatibleKeychainStoring = KeychainManager.shared) {
+    self.keychain = keychain
+    var localAPIKeySetting = KeychainBackedSetting.localAPIKey
+    localAPIKeySetting.keychain = keychain
+    self.localAPIKeySetting = localAPIKeySetting
+
     let preference = GeminiModelPreference.load()
     selectedGeminiModel = preference.primary
     savedGeminiModel = preference.primary
@@ -158,7 +166,7 @@ final class ProvidersSettingsViewModel: ObservableObject {
       localModelId = storedModel
     }
 
-    localAPIKey = UserDefaults.standard.string(forKey: "llmLocalAPIKey") ?? ""
+    localAPIKey = localAPIKeySetting.load() ?? ""
     let storedConcurrency = UserDefaults.standard.integer(forKey: "llmLocalMaxConcurrency")
     localMaxConcurrency = storedConcurrency > 0 ? min(storedConcurrency, 16) : 1
 
@@ -192,7 +200,7 @@ final class ProvidersSettingsViewModel: ObservableObject {
   }
 
   func handleLocalTestCompletion(success: Bool) {
-    guard success else { return }
+    guard success, persistLocalAPIKey(localTestAPIKey) else { return }
 
     localBaseURL = localTestBaseURL
     localModelId = localTestModelID
@@ -200,7 +208,6 @@ final class ProvidersSettingsViewModel: ObservableObject {
     UserDefaults.standard.set(localTestBaseURL, forKey: "llmLocalBaseURL")
     UserDefaults.standard.set(localTestModelID, forKey: "llmLocalModelId")
     LocalModelPreferences.syncPreset(for: localEngine, modelId: localModelId)
-    persistLocalAPIKey(localTestAPIKey)
     refreshUpgradeBannerState()
   }
 
@@ -230,7 +237,7 @@ final class ProvidersSettingsViewModel: ObservableObject {
   func reloadLocalProviderSettings() {
     localBaseURL = UserDefaults.standard.string(forKey: "llmLocalBaseURL") ?? localBaseURL
     localModelId = UserDefaults.standard.string(forKey: "llmLocalModelId") ?? localModelId
-    localAPIKey = UserDefaults.standard.string(forKey: "llmLocalAPIKey") ?? localAPIKey
+    localAPIKey = localAPIKeySetting.load() ?? localAPIKey
     let storedConcurrency = UserDefaults.standard.integer(forKey: "llmLocalMaxConcurrency")
     localMaxConcurrency = storedConcurrency > 0 ? min(storedConcurrency, 16) : 1
     let raw = UserDefaults.standard.string(forKey: "llmLocalEngine") ?? localEngine.rawValue
@@ -283,6 +290,7 @@ final class ProvidersSettingsViewModel: ObservableObject {
 
   func handleUpgradeSuccess(engine: LocalEngine, baseURL: String, modelId: String, apiKey: String) {
     let normalizedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard persistLocalAPIKey(normalizedKey) else { return }
     localEngine = engine
     localBaseURL = baseURL
     localModelId = modelId
@@ -293,7 +301,6 @@ final class ProvidersSettingsViewModel: ObservableObject {
     UserDefaults.standard.set(baseURL, forKey: "llmLocalBaseURL")
     UserDefaults.standard.set(modelId, forKey: "llmLocalModelId")
     UserDefaults.standard.set(engine.rawValue, forKey: "llmLocalEngine")
-    persistLocalAPIKey(normalizedKey)
     LocalModelPreferences.syncPreset(for: engine, modelId: modelId)
     LocalModelPreferences.markUpgradeDismissed(true)
     refreshUpgradeBannerState()
@@ -311,13 +318,17 @@ final class ProvidersSettingsViewModel: ObservableObject {
     }
   }
 
-  func persistLocalAPIKey(_ value: String) {
-    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    if trimmed.isEmpty {
-      UserDefaults.standard.removeObject(forKey: "llmLocalAPIKey")
-    } else {
-      UserDefaults.standard.set(trimmed, forKey: "llmLocalAPIKey")
+  /// Returns false and shows an error if the Keychain refused; the earlier key is still in use.
+  @discardableResult
+  func persistLocalAPIKey(_ value: String) -> Bool {
+    let message = String(
+      localized: "Couldn't save your API key to Keychain. Please unlock Keychain and try again.")
+    guard localAPIKeySetting.save(value) else {
+      providerRoutingErrorMessage = message
+      return false
     }
+    if providerRoutingErrorMessage == message { providerRoutingErrorMessage = nil }
+    return true
   }
 
   var currentProvider: LLMProviderID { routing.primary }
@@ -561,7 +572,7 @@ final class ProvidersSettingsViewModel: ObservableObject {
   func isProviderConfigured(_ providerId: LLMProviderID) -> Bool {
     switch providerId {
     case .gemini:
-      let key = KeychainManager.shared.retrieve(for: "gemini") ?? ""
+      let key = keychain.retrieve(for: "gemini") ?? ""
       return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     case .chatGPT:
       return codexCLIInstalled && LLMProviderSetupPreferences.isComplete(.chatGPT)
@@ -626,13 +637,27 @@ final class ProvidersSettingsViewModel: ObservableObject {
   func removeProviderConfig(_ providerId: LLMProviderID) {
     guard canRemoveProviderConfig(providerId) else { return }
 
+    // The key goes first. If the Keychain refuses, nothing else changes, so the provider stays
+    // listed and can be removed again instead of leaving its key behind.
+    let deletedKey: Bool
+    switch providerId {
+    case .gemini: deletedKey = keychain.delete(for: "gemini")
+    case .local: deletedKey = localAPIKeySetting.save("")
+    case .chatGPT, .claude, .openAICompatible: deletedKey = true
+    }
+    guard deletedKey else {
+      providerRoutingErrorMessage = String(
+        localized:
+          "Couldn't delete your API key from Keychain. Please unlock Keychain and try again.")
+      return
+    }
+
     if secondaryRoutingProviderId == providerId {
       clearBackupProvider()
     }
 
     switch providerId {
     case .gemini:
-      KeychainManager.shared.delete(for: "gemini")
       UserDefaults.standard.removeObject(forKey: "geminiSetupComplete")
       GeminiModelPreference.clear()
     case .local:
@@ -640,7 +665,6 @@ final class ProvidersSettingsViewModel: ObservableObject {
       UserDefaults.standard.removeObject(forKey: "llmLocalBaseURL")
       UserDefaults.standard.removeObject(forKey: "llmLocalModelId")
       UserDefaults.standard.removeObject(forKey: "llmLocalEngine")
-      UserDefaults.standard.removeObject(forKey: "llmLocalAPIKey")
       localMaxConcurrency = 1
       UserDefaults.standard.removeObject(forKey: "llmLocalMaxConcurrency")
       LocalModelPreferences.clearPreset()
@@ -707,9 +731,7 @@ final class ProvidersSettingsViewModel: ObservableObject {
         UserDefaults.standard.string(forKey: "llmLocalEngine") ?? "ollama"
       properties["model_id"] =
         UserDefaults.standard.string(forKey: "llmLocalModelId") ?? "unknown"
-      let localAPIKey = (UserDefaults.standard.string(forKey: "llmLocalAPIKey") ?? "")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-      properties["has_api_key"] = !localAPIKey.isEmpty
+      properties["has_api_key"] = localAPIKeySetting.load() != nil
     } else if providerId == .chatGPT {
       properties["chat_cli_tool"] = "codex"
     } else if providerId == .claude {

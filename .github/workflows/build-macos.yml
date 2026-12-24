@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -36,7 +36,7 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Run unit tests
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_tests) }}
         run: |
@@ -83,7 +83,7 @@ jobs:
             -ov \
             -format UDZO \
             Dayflow-macos.dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ github.event_name == 'workflow_dispatch' }}
         with:
           name: Dayflow-macos-${{ github.sha }}

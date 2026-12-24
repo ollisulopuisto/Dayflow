@@ -186,8 +186,9 @@ enum DailyBriefGenerator {
       "CATEGORIES_WITH_DESCRIPTIONS": categoryLines(categories),
       "FEEDBACK_DAYS": String(feedbackDays),
       "CANDIDATES_DIR": candidatesDirectory.path,
-      // Codex and Gemini runs have only web search, so their prompts leave these tools out.
-      "CONNECTOR_TOOLS": input.provider == .claude ? DailyBriefPrompt.extrasConnectorTools : "",
+      // The run that opens web pages gets no private sources (see commandOptions). Kept empty
+      // for saved custom prompts that still name the slot.
+      "CONNECTOR_TOOLS": "",
       "OVERRIDE_INSTRUCTIONS": DailyBriefPrompt.overrideInstructionsBlock(
         input.overrideInstructions),
     ]
@@ -402,7 +403,7 @@ enum DailyBriefGenerator {
       result.toolCalls = (a.toolCalls ?? [:]).merging(b.toolCalls ?? [:], uniquingKeysWith: +)
     }
     if a.connectors != nil || b.connectors != nil {
-      // Both runs get the same connectors, so either side's status will do.
+      // Only the docket run has connectors.
       result.connectors = (a.connectors ?? [:]).merging(b.connectors ?? [:]) { first, _ in first }
     }
     result.usedPromptOverride = a.usedPromptOverride || b.usedPromptOverride
@@ -847,8 +848,12 @@ enum DailyBriefGenerator {
 
   // MARK: - Command
 
-  /// Both runs get the same tools: the web, tool search, the user's connectors and Dayflow's
-  /// own tools (read-only), and Read on the person's Claude Code and Codex transcripts.
+  /// Reading private sources and opening web pages are kept in separate runs. A page or message
+  /// can carry instructions for the model, and a run that has both could be told to put mail or
+  /// transcript text in a web address.
+  /// - Docket: the user's connectors, Dayflow's own tools (read-only) and Read on the person's
+  ///   Claude Code and Codex transcripts, plus web search, but it can't open a page.
+  /// - Extras: web search and page opening, but none of those private sources.
   static func commandOptions(part: Part, runDirectory: URL, candidatesDirectory: URL)
     throws -> ClaudeCLIStructuredOutputOptions
   {
@@ -876,20 +881,28 @@ enum DailyBriefGenerator {
     // request carries every connector tool's definition: about 250k tokens for a
     // user with many connectors, written to the 1-hour cache at double the input
     // price on each run. That was most of a brief's cost.
-    let tools = "Read,WebSearch,WebFetch,ToolSearch"
-    var allowedTools = ["WebSearch", "WebFetch", "ToolSearch"]
-    // Claude permission rules use // for absolute paths; / is project-relative.
-    allowedTools += DailyBriefThreadIndex.transcriptFolders.map { "Read(/\($0.path)/**)" }
-    allowedTools += dayflowReadTools.map { "mcp__dayflow__\($0)" }
+    let tools: String
+    var allowedTools: [String]
+    switch part {
+    case .docket:
+      tools = "Read,WebSearch,ToolSearch"
+      allowedTools = ["WebSearch", "ToolSearch"]
+      // Claude permission rules use // for absolute paths; / is project-relative.
+      allowedTools += DailyBriefThreadIndex.transcriptFolders.map { "Read(/\($0.path)/**)" }
+      allowedTools += dayflowReadTools.map { "mcp__dayflow__\($0)" }
+    case .extras:
+      tools = "WebSearch,WebFetch"
+      allowedTools = ["WebSearch", "WebFetch"]
+    }
 
     return ClaudeCLIStructuredOutputOptions(
       tools: tools,
       jsonSchema: jsonString(schema(for: part)),
       name: "dayflow-daily-brief-\(part.rawValue)",
       allowedTools: allowedTools,
-      mcpConfigPath: dayflowMCPConfigPath(in: runDirectory, part: part),
+      mcpConfigPath: part == .docket ? dayflowMCPConfigPath(in: runDirectory, part: part) : nil,
       settingsJSON: jsonString(settings),
-      loadsUserMCPServers: true
+      loadsUserMCPServers: part == .docket
     )
   }
 

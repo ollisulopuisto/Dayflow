@@ -58,7 +58,7 @@ final class ProviderSetupState: ObservableObject {
     self.localModelId =
       savedLocalModelID.isEmpty
       ? LocalModelPreferences.defaultModelId(for: savedLocalEngine) : savedLocalModelID
-    self.localAPIKey = defaults.string(forKey: "llmLocalAPIKey") ?? ""
+    self.localAPIKey = KeychainBackedSetting.localAPIKey.load() ?? ""
 
     let preference = GeminiModelPreference.load()
     self.geminiModel = preference.primary

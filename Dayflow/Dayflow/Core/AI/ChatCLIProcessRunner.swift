@@ -482,13 +482,20 @@ struct ChatCLIProcessRunner {
     return helpText
   }
 
-  /// Removes optional flags that the installed Claude CLI's `--help` doesn't list.
-  /// If `--help` can't be read, every flag is kept.
+  /// Flags the chat can't run without. Its one allowed command is only a limit when the user's
+  /// own allow rules aren't loaded, so a Claude CLI too old to leave them out must fail the
+  /// call. Runs with no tools at all can still drop the flag.
+  static let requiredClaudeChatFlags: Set<String> = ["--setting-sources"]
+
+  /// Removes optional flags that the installed Claude CLI's `--help` doesn't list, except those
+  /// in `required`. If `--help` can't be read, every flag is kept.
   static func removingUnsupportedClaudeFlags(
-    _ parts: [String], helpText: String = claudeHelpText()
+    _ parts: [String], required: Set<String> = [], helpText: String = claudeHelpText()
   ) -> [String] {
     guard !helpText.isEmpty else { return parts }
-    func isUnsupported(_ flag: String) -> Bool { !helpText.contains(flag + " ") }
+    func isUnsupported(_ flag: String) -> Bool {
+      !required.contains(flag) && !helpText.contains(flag + " ")
+    }
 
     var kept: [String] = []
     var index = 0
@@ -839,13 +846,14 @@ struct ChatCLIProcessRunner {
       cmdParts.append(LoginShellRunner.shellEscape(prompt))
 
     case .claude:
+      try ClaudeChatQueryTool.shared.install()
       cmdParts = Self.removingUnsupportedClaudeFlags(
         buildClaudeStreamingCommandParts(
           prompt: prompt,
           model: model,
           reasoningEffort: reasoningEffort,
           sessionId: sessionId
-        ))
+        ), required: Self.requiredClaudeChatFlags)
     case .agy:
       // Plan mode asks agy to plan rather than edit; `agy` is resolved from the login shell PATH.
       cmdParts.append(contentsOf: [
@@ -1323,9 +1331,9 @@ struct ChatCLIProcessRunner {
     if let reasoningEffort {
       cmdParts.append(contentsOf: ["--effort", LoginShellRunner.shellEscape(reasoningEffort)])
     }
-    if profile == nil && !disableTools {
-      cmdParts.append("--dangerously-skip-permissions")
-    } else if profile == nil {
+    // Never `--dangerously-skip-permissions`: prompts carry text that was on screen. With tools
+    // left on, Claude's own permission rules apply, and a headless run can't grant more.
+    if profile == nil && disableTools {
       cmdParts.append("--allowedTools")
       cmdParts.append(LoginShellRunner.shellEscape("[]"))
     }
@@ -1418,7 +1426,8 @@ struct ChatCLIProcessRunner {
     prompt: String,
     model: String?,
     reasoningEffort: String?,
-    sessionId: String?
+    sessionId: String?,
+    queryTool: ClaudeChatQueryTool = .shared
   ) -> [String] {
     var cmdParts = [
       "claude", "-p", "--output-format", "stream-json", "--verbose",
@@ -1433,8 +1442,16 @@ struct ChatCLIProcessRunner {
     if let reasoningEffort {
       cmdParts.append(contentsOf: ["--effort", LoginShellRunner.shellEscape(reasoningEffort)])
     }
-    cmdParts.append("--dangerously-skip-permissions")
-    cmdParts.append("--strict-mcp-config")
+    // The chat may only query the timeline (see ClaudeChatQueryTool). The user's own settings
+    // are left out because their allow rules would widen that.
+    cmdParts.append(contentsOf: [
+      "--tools", "Bash",
+      "--allowedTools", LoginShellRunner.shellEscape(queryTool.permissionRule),
+      "--permission-mode", "dontAsk",
+      "--setting-sources", LoginShellRunner.shellEscape(""),
+      "--append-system-prompt", LoginShellRunner.shellEscape(queryTool.systemPrompt),
+      "--strict-mcp-config",
+    ])
     cmdParts.append("--")
     cmdParts.append(LoginShellRunner.shellEscape(prompt))
     return cmdParts

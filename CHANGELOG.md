@@ -16,6 +16,13 @@
 - Everything paid: Dayflow Pro and Plus, trials, billing, referral rewards, the Dayflow account and sign-in, and the hosted AI provider and hosted Daily recap that needed them. Settings no longer has an Account tab and onboarding no longer offers a plan. Published builds of this fork never had an address for that service, so nothing that worked is lost. Every remaining feature is free; Claude, ChatGPT, Gemini, OpenAI-compatible endpoints and local models work as before.
 - A saved setup that used Dayflow Pro switches to its backup provider, or to Gemini when there is none. Old Daily recaps stay readable.
 
+### Security
+- Dashboard chat with Claude no longer runs with every permission on the Mac. It can only query the Dayflow database, read-only, through one small script; Claude refuses any other command. Text that was on screen, such as a web page, could otherwise have told the chat to run something. The chat no longer loads your own Claude Code settings.
+- The Agents view runs one checked version of AgentPlayback (1.2.1) instead of whatever is newest on npm.
+- The Daily brief with Claude no longer reads your connected services and opens web pages in the same run. The to-do list reads mail, Slack and agent transcripts but can't open a page; the reading and news sections open pages but see only the timeline cards.
+- The Studio queue token and the local model's API key moved from the app's settings file to the Keychain. Saved values move over by themselves. If the Keychain refuses to delete a key, removing the provider stops with a message instead of leaving the key behind.
+- Workflows pin GitHub's actions to exact commits, and the test build can no longer write to the repository.
+
 ### Fixed
 - Splitting one activity into several cards no longer counts as missing time. The check rejected correct splits, cards ending up to three minutes early and splits across midnight, so Codex, Gemini and OpenAI-compatible providers were asked again or failed for nothing.
 - The first-use consent prompt names OpenRouter, Requesty and SiliconFlow for the addresses their presets use, instead of "your OpenAI-compatible endpoint".

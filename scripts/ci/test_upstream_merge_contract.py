@@ -109,6 +109,22 @@ class UpstreamMergeContractTests(unittest.TestCase):
         provider_ids = providers[providers.index('enum LLMProviderID'):]
         self.assertNotIn('case dayflow', provider_ids)
 
+    def test_security_fixes_survive_a_merge(self):
+        """Upstream has none of these; a merge must not quietly undo them."""
+        app = ROOT / 'Dayflow/Dayflow'
+        for path in app.rglob('*.swift'):
+            for number, line in enumerate(path.read_text().splitlines(), 1):
+                if '--dangerously-skip-permissions' in line and not line.strip().startswith('//'):
+                    self.fail(f'{path.relative_to(ROOT)}:{number} gives an AI tool every permission')
+        playback = (app / 'Views/UI/Agents/AgentPlaybackView.swift').read_text()
+        self.assertRegex(playback, r'static let pinnedVersion = "\d+\.\d+\.\d+"')
+        self.assertIn('agentplayback@\\(Self.pinnedVersion)', playback)
+        workflows = ROOT / '.github/workflows'
+        for path in workflows.glob('*.yml'):
+            for action in re.findall(r'uses:\s*(\S+)', path.read_text()):
+                self.assertRegex(action, r'@[0-9a-f]{40}$', f'{path.name}: pin {action} to a commit')
+        self.assertNotIn('contents: write', (workflows / 'build-macos.yml').read_text())
+
     def test_no_unresolved_conflicts(self):
         result = subprocess.run(['git', 'diff', '--check', 'HEAD'], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

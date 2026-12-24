@@ -30,27 +30,31 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
   }
 
   /// Docket keeps ToolSearch + Read + user connectors so it can inspect Slack/email/transcripts.
+  /// It can't open web pages: a message could tell it to put private text in a web address.
   func testDocketKeepsConnectorsAndToolSearch() throws {
     let opts = try options(.docket)
     let tools = Set(opts.tools.split(separator: ",").map(String.init))
-    XCTAssertEqual(tools, ["Read", "WebSearch", "WebFetch", "ToolSearch"])
+    XCTAssertEqual(tools, ["Read", "WebSearch", "ToolSearch"])
     XCTAssertTrue(opts.allowedTools.contains("ToolSearch"))
+    XCTAssertFalse(opts.allowedTools.contains("WebFetch"))
+    XCTAssertFalse(DailyBriefPrompt.docketTemplate.contains("WebFetch"))
     XCTAssertTrue(opts.loadsUserMCPServers)
     XCTAssertNil(opts.settingSources)
   }
 
-  /// Extras (reading, news, completed) gets everything the docket run has: Read on agent
-  /// transcripts, the web, tool search, Dayflow's read-only tools, and the user's connectors.
-  func testExtrasGetsTheSameToolsAsDocket() throws {
-    let docket = try options(.docket)
+  /// Extras (reading, news, completed) opens web pages, so it gets none of the private sources:
+  /// no connectors, no Dayflow history tools and no agent transcripts.
+  func testExtrasOpensWebPagesWithoutPrivateSources() throws {
     let extras = try options(.extras)
-    XCTAssertEqual(
-      Set(extras.tools.split(separator: ",").map(String.init)),
-      Set(docket.tools.split(separator: ",").map(String.init)))
-    XCTAssertEqual(Set(extras.allowedTools), Set(docket.allowedTools))
-    XCTAssertTrue(extras.loadsUserMCPServers)
-    XCTAssertEqual(extras.mcpConfigPath == nil, docket.mcpConfigPath == nil)
-    XCTAssertNil(extras.settingSources)
+    XCTAssertEqual(extras.tools, "WebSearch,WebFetch")
+    XCTAssertEqual(Set(extras.allowedTools), ["WebSearch", "WebFetch"])
+    XCTAssertFalse(extras.loadsUserMCPServers)
+    XCTAssertNil(extras.mcpConfigPath)
+    XCTAssertFalse(DailyBriefPrompt.extrasTemplate.contains("mcp__dayflow__"))
+    let parts = ChatCLIProcessRunner().buildClaudeCommandParts(
+      prompt: "ignored", imagePaths: [], model: "haiku", disableTools: false,
+      profile: .structuredOutput(extras))
+    XCTAssertTrue(parts.contains("--strict-mcp-config"))
   }
 
   /// The period summary passes `--setting-sources ""` so the user's Claude settings,

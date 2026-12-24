@@ -92,7 +92,7 @@ enum DailyBriefPrompt {
       Write in second person when you address them.
     """
 
-  /// Dayflow's tools and the user's connectors, described the same way in both prompts.
+  /// Dayflow's tools and the user's connectors, which only the Spring run has.
   private static let dayflowAndConnectorTools = """
     - **Dayflow tools** (`mcp__dayflow__*`): read older history, such as the last 2 weeks of timeline, search
       for an activity, or get the time breakdown. Use them to tell a one-off from an ongoing project.
@@ -101,18 +101,6 @@ enum DailyBriefPrompt {
       anything, and those calls will be refused. If no connectors are available, work from the timeline.
     - **Tool search**: Dayflow and connector tools may be listed by name only. Use tool search to load a
       tool before calling it, and to find which connectors exist, before deciding there are none.
-    """
-
-  /// The other-sections run's tools beyond the web, the same ones the Spring run has. Only
-  /// Claude's run gets them; Codex and Gemini runs fill `CONNECTOR_TOOLS` with nothing.
-  static let extrasConnectorTools = """
-    Besides the web, you can look things up in their own tools, the same ones the to-do list run
-    has. Use them when they lead to better reading, news, or wins, for example a Slack thread or a
-    doc that shows what they care about right now. The web is still the main job, so keep this short.
-
-    \(dayflowAndConnectorTools)
-    - **Read**: open their Claude Code and Codex transcripts (under `~/.claude/projects` and
-      `~/.codex/sessions`) when a thread would show what they were working on.
     """
 
   // MARK: - Spring prompt
@@ -313,8 +301,9 @@ enum DailyBriefPrompt {
     ## Tools you can use
 
     \(dayflowAndConnectorTools)
-    - **WebSearch / WebFetch**: check outside facts, research ideas, and find examples. Open every link you
-      include and confirm it says what you claim.
+    - **WebSearch**: check outside facts, research ideas, and find examples. You can't open web pages in
+      this run, so only include a link that a source or a search result gave you, and claim no more than
+      that text supports.
     - **Read**: open the full transcript of any thread listed above. The summaries above are short, so
       read the raw log, as deeply as you need, whenever a thread might already cover a task.
 
@@ -430,8 +419,6 @@ enum DailyBriefPrompt {
     {{RECENT_BRIEF_ITEMS}}
 
     ## Tools and search budget
-
-    {{CONNECTOR_TOOLS}}
 
     For the web you have **WebSearch** and **WebFetch**. Open every link you plan to include with WebFetch
     to confirm it exists, loads cleanly, and actually says what you claim (and check its publish date).
