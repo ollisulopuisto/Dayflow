@@ -140,6 +140,51 @@ final class ProvidersSettingsViewModelTests: XCTestCase {
     XCTAssertEqual(state.localAPIKey, "saved-local-key")
   }
 
+  func testRemovingAProviderChangesNothingUntilItsKeyIsDeleted() throws {
+    for (provider, keychainItem) in [
+      (LLMProviderID.local, localKeychainProvider), (.gemini, "gemini"),
+    ] {
+      let keychain = FakeKeychain()
+      keychain.items[keychainItem] = "secret"
+      UserDefaults.standard.set("http://localhost:1234", forKey: "llmLocalBaseURL")
+      UserDefaults.standard.set("some-model", forKey: "llmLocalModelId")
+      try LLMProviderRoutingStore.save(LLMProviderRouting(primary: .claude, secondary: provider))
+      let viewModel = ProvidersSettingsViewModel(keychain: keychain)
+      viewModel.loadRouting()
+      XCTAssertTrue(viewModel.canRemoveProviderConfig(provider), "\(provider)")
+
+      keychain.refusesChanges = true
+      viewModel.removeProviderConfig(provider)
+      XCTAssertNotNil(viewModel.providerRoutingErrorMessage, "\(provider)")
+      XCTAssertEqual(viewModel.routing.secondary, provider)
+      XCTAssertEqual(keychain.items[keychainItem], "secret")
+      XCTAssertEqual(UserDefaults.standard.string(forKey: "llmLocalModelId"), "some-model")
+
+      keychain.refusesChanges = false
+      viewModel.removeProviderConfig(provider)
+      XCTAssertNil(viewModel.providerRoutingErrorMessage, "\(provider)")
+      XCTAssertNil(viewModel.routing.secondary)
+      XCTAssertNil(keychain.items[keychainItem])
+    }
+  }
+
+  func testRefusedLocalKeyKeepsTheEarlierSettings() {
+    let keychain = FakeKeychain()
+    keychain.items[localKeychainProvider] = "earlier"
+    UserDefaults.standard.set("earlier-model", forKey: "llmLocalModelId")
+    let viewModel = ProvidersSettingsViewModel(keychain: keychain)
+    viewModel.localTestModelID = "new-model"
+    viewModel.localTestAPIKey = "new"
+
+    keychain.refusesChanges = true
+    viewModel.handleLocalTestCompletion(success: true)
+
+    XCTAssertNotNil(viewModel.providerRoutingErrorMessage)
+    XCTAssertEqual(viewModel.localModelId, "earlier-model")
+    XCTAssertEqual(viewModel.localAPIKey, "earlier")
+    XCTAssertEqual(keychain.items[localKeychainProvider], "earlier")
+  }
+
   func testFailedSetupAssignmentRetainsRoutingIntentForRetry() throws {
     UserDefaults.standard.set(
       Data("corrupt-routing".utf8),

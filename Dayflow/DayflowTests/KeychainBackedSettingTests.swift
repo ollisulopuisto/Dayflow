@@ -2,27 +2,30 @@ import XCTest
 
 @testable import Dayflow
 
-/// Secrets that used to be plain text in the app's settings move to the Keychain.
-final class KeychainBackedSettingTests: XCTestCase {
-  private final class FakeKeychain: OpenAICompatibleKeychainStoring {
-    var items: [String: String] = [:]
-    var isLocked = false
+/// A Keychain in memory that can refuse, as the real one does while it is locked.
+final class FakeKeychain: OpenAICompatibleKeychainStoring {
+  var items: [String: String] = [:]
+  /// When set, items can be read but not changed.
+  var refusesChanges = false
+  var isLocked = false
 
-    func retrieve(for provider: String) -> String? { isLocked ? nil : items[provider] }
+  func retrieve(for provider: String) -> String? { isLocked ? nil : items[provider] }
 
-    func store(_ apiKey: String, for provider: String) -> Bool {
-      guard !isLocked else { return false }
-      items[provider] = apiKey
-      return true
-    }
-
-    func delete(for provider: String) -> Bool {
-      guard !isLocked else { return false }
-      items[provider] = nil
-      return true
-    }
+  func store(_ apiKey: String, for provider: String) -> Bool {
+    guard !isLocked, !refusesChanges else { return false }
+    items[provider] = apiKey
+    return true
   }
 
+  func delete(for provider: String) -> Bool {
+    guard !isLocked, !refusesChanges else { return false }
+    items[provider] = nil
+    return true
+  }
+}
+
+/// Secrets that used to be plain text in the app's settings move to the Keychain.
+final class KeychainBackedSettingTests: XCTestCase {
   private let keychain = FakeKeychain()
   private let suiteName = "KeychainBackedSettingTests"
   private lazy var defaults = UserDefaults(suiteName: suiteName)!

@@ -116,6 +116,24 @@ final class ClaudeChatQueryToolTests: XCTestCase {
     XCTAssertTrue(tool.systemPrompt.contains(tool.command))
   }
 
+  /// Without `--setting-sources` the user's own allow rules would apply, so a Claude CLI that
+  /// doesn't know the flag has to reject the chat instead of running it less strictly.
+  func testOldClaudeCLIsKeepEveryFlagThatLimitsTheChat() {
+    let parts = ChatCLIProcessRunner().buildClaudeStreamingCommandParts(
+      prompt: "How was my day?", model: "sonnet", reasoningEffort: "low", sessionId: nil,
+      queryTool: tool)
+    let kept = ChatCLIProcessRunner.removingUnsupportedClaudeFlags(
+      parts, required: ChatCLIProcessRunner.requiredClaudeChatFlags,
+      helpText: "  --model <model>  Model for the session\n")
+
+    XCTAssertFalse(kept.contains("--effort"))
+    for flag in [
+      "--tools", "--allowedTools", "--permission-mode", "--setting-sources", "--strict-mcp-config",
+    ] {
+      XCTAssertTrue(kept.contains(flag), flag)
+    }
+  }
+
   func testChatPromptNamesTheQueryScript() {
     let prompt = ChatPromptBuilder.claudeSystemPrompt()
     XCTAssertTrue(prompt.contains(ClaudeChatQueryTool.shared.command))

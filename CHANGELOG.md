@@ -20,7 +20,7 @@
 - Dashboard chat with Claude no longer runs with every permission on the Mac. It can only query the Dayflow database, read-only, through one small script; Claude refuses any other command. Text that was on screen, such as a web page, could otherwise have told the chat to run something. The chat no longer loads your own Claude Code settings.
 - The Agents view runs one checked version of AgentPlayback (1.2.1) instead of whatever is newest on npm.
 - The Daily brief with Claude no longer reads your connected services and opens web pages in the same run. The to-do list reads mail, Slack and agent transcripts but can't open a page; the reading and news sections open pages but see only the timeline cards.
-- The Studio queue token and the local model's API key moved from the app's settings file to the Keychain. Saved values move over by themselves.
+- The Studio queue token and the local model's API key moved from the app's settings file to the Keychain. Saved values move over by themselves. If the Keychain refuses to delete a key, removing the provider stops with a message instead of leaving the key behind.
 - Workflows pin GitHub's actions to exact commits, and the test build can no longer write to the repository.
 
 ### Fixed

@@ -741,6 +741,12 @@ struct LLMProviderSetupView: View {
 
     // Save local endpoint for local engine selection
     if providerType == .local {
+      // Before anything else is written, so a refused key leaves the earlier setup as it was.
+      guard KeychainBackedSetting.localAPIKey.save(setupState.localAPIKey) else {
+        setupState.saveErrorMessage = String(
+          localized: "Couldn't save your API key to Keychain. Please unlock Keychain and try again.")
+        return false
+      }
       persistLocalSettings()
     }
 
@@ -785,7 +791,6 @@ struct LLMProviderSetupView: View {
     UserDefaults.standard.set(setupState.localEngine.rawValue, forKey: "llmLocalEngine")
     // Also store the endpoint explicitly for other parts of the app if needed
     UserDefaults.standard.set(endpoint, forKey: "llmLocalBaseURL")
-    persistLocalAPIKey(setupState.localAPIKey)
   }
 
   func persistOpenAICompatibleSettings() -> Bool {
@@ -828,9 +833,6 @@ struct LLMProviderSetupView: View {
     return true
   }
 
-  func persistLocalAPIKey(_ value: String) {
-    KeychainBackedSetting.localAPIKey.save(value)
-  }
 
   func openGoogleAIStudio() {
     if let url = URL(string: "https://aistudio.google.com/app/apikey") {

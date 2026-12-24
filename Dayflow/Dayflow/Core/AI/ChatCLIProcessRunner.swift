@@ -482,13 +482,20 @@ struct ChatCLIProcessRunner {
     return helpText
   }
 
-  /// Removes optional flags that the installed Claude CLI's `--help` doesn't list.
-  /// If `--help` can't be read, every flag is kept.
+  /// Flags the chat can't run without. Its one allowed command is only a limit when the user's
+  /// own allow rules aren't loaded, so a Claude CLI too old to leave them out must fail the
+  /// call. Runs with no tools at all can still drop the flag.
+  static let requiredClaudeChatFlags: Set<String> = ["--setting-sources"]
+
+  /// Removes optional flags that the installed Claude CLI's `--help` doesn't list, except those
+  /// in `required`. If `--help` can't be read, every flag is kept.
   static func removingUnsupportedClaudeFlags(
-    _ parts: [String], helpText: String = claudeHelpText()
+    _ parts: [String], required: Set<String> = [], helpText: String = claudeHelpText()
   ) -> [String] {
     guard !helpText.isEmpty else { return parts }
-    func isUnsupported(_ flag: String) -> Bool { !helpText.contains(flag + " ") }
+    func isUnsupported(_ flag: String) -> Bool {
+      !required.contains(flag) && !helpText.contains(flag + " ")
+    }
 
     var kept: [String] = []
     var index = 0
@@ -846,7 +853,7 @@ struct ChatCLIProcessRunner {
           model: model,
           reasoningEffort: reasoningEffort,
           sessionId: sessionId
-        ))
+        ), required: Self.requiredClaudeChatFlags)
     case .agy:
       // Plan mode asks agy to plan rather than edit; `agy` is resolved from the login shell PATH.
       cmdParts.append(contentsOf: [
