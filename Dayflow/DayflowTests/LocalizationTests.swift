@@ -8,7 +8,10 @@ final class LocalizationTests: XCTestCase {
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     AppLanguagePreferences.setSelection(.japanese, in: defaults)
-    XCTAssertEqual(defaults.stringArray(forKey: "AppleLanguages"), ["ja"])
+    // Read what was saved: the test run's own language is a launch argument, and
+    // that hides the saved value from an ordinary defaults lookup.
+    XCTAssertEqual(
+      defaults.persistentDomain(forName: suiteName)?["AppleLanguages"] as? [String], ["ja"])
     AppLanguagePreferences.setSelection(.system, in: defaults)
     XCTAssertNil(defaults.persistentDomain(forName: suiteName)?["AppleLanguages"])
   }
@@ -65,14 +68,14 @@ final class LocalizationTests: XCTestCase {
       StorageLimitOption(id: 1, label: "2 Go", bytes: 2_000_000_000).shortLabel, 2.formatted())
   }
 
-  func testInternalLabelsRemainStableAcrossInterfaceLanguages() {
+  func testInternalLabelsAreFixedEnglish() {
     XCTAssertEqual(LLMProviderID.local.providerLabel, "local")
     XCTAssertEqual(DashboardChatProvider.gemini.runtimeLabel, "gemini_function_calling")
     XCTAssertEqual(DashboardChatTurnRole.user.promptLabel, "User")
     XCTAssertEqual(DashboardChatTurnRole.assistant.promptLabel, "Assistant")
   }
 
-  func testLocalizedInterfaceDoesNotChangeWireTimeParsing() {
+  func testStoredClockTimesAreParsedInTheirFixedFormat() {
     XCTAssertEqual(parseTimeHMMA(timeString: "9:30 AM"), 570)
     XCTAssertEqual(parseTimeHMMA(timeString: "11:59 PM"), 1439)
   }

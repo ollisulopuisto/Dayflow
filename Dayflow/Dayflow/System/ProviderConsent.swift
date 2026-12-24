@@ -92,11 +92,11 @@ enum ProviderConsentDescriptors {
     switch host {
     case "generativelanguage.googleapis.com":
       providerName = String(localized: "Google Gemini API")
-    case "api.openrouter.ai":
+    case "openrouter.ai", "api.openrouter.ai":
       providerName = "OpenRouter"
-    case "api.requesty.ai":
+    case "router.requesty.ai", "api.requesty.ai":
       providerName = "Requesty"
-    case "api.siliconflow.cn":
+    case "api.siliconflow.com", "api.siliconflow.cn":
       providerName = "SiliconFlow"
     default:
       // The endpoint already carries its scheme, so parse it directly and only

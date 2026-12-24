@@ -57,51 +57,22 @@ final class IdleCaptureIntervalTests: XCTestCase {
 
   // MARK: - IdleBatchClassifier coverage-gap regression
 
-  /// Mirrors IdleBatchClassifier.mergeCoverageSegments/invertedCoverageSegments
-  /// exactly, so this test exercises the real coverage math rather than just
-  /// comparing constants. idleSecondsAtCapture is seconds-since-last-INPUT,
-  /// not seconds-since-last-screenshot — a brief activity blip mid-idle-stretch
-  /// resets that clock, so the screenshot right after a blip only covers a
-  /// short window backward, and the throttled interval must be small enough
-  /// that this can never leave more than maxAllowedUncoveredGapSeconds (30s)
-  /// uncovered, or the whole batch silently falls out of idle classification.
-  private func largestUncoveredGapSeconds(
-    samples: [(capturedAt: Int, idleSeconds: Int)]
-  ) -> Int {
-    guard let batchStart = samples.first?.capturedAt, let batchEnd = samples.last?.capturedAt
-    else { return 0 }
-
-    var rawSegments: [(start: Int, end: Int)] = []
-    for sample in samples {
-      let start = max(batchStart, sample.capturedAt - sample.idleSeconds)
-      let end = min(batchEnd, sample.capturedAt)
-      if end > start { rawSegments.append((start: start, end: end)) }
-    }
-    let segments = rawSegments.sorted { lhs, rhs in
-      lhs.start == rhs.start ? lhs.end < rhs.end : lhs.start < rhs.start
-    }
-
-    var merged: [(start: Int, end: Int)] = []
-    for segment in segments {
-      if var last = merged.last, segment.start <= last.end {
-        last.end = max(last.end, segment.end)
-        merged[merged.count - 1] = last
-      } else {
-        merged.append(segment)
-      }
-    }
-
-    var gaps: [Int] = []
-    var cursor = batchStart
-    for segment in merged {
-      if segment.start > cursor { gaps.append(segment.start - cursor) }
-      cursor = max(cursor, segment.end)
-    }
-    if cursor < batchEnd { gaps.append(batchEnd - cursor) }
-    return gaps.max() ?? 0
+  /// Runs the real classifier. idleSecondsAtCapture is seconds since the last INPUT, not
+  /// since the last screenshot: a brief activity blip mid-idle-stretch resets that clock,
+  /// so the screenshot right after a blip only covers a short window backward. The
+  /// throttled interval must be small enough that this never leaves more than
+  /// maxAllowedUncoveredGapSeconds uncovered, or the whole batch silently falls out of
+  /// idle classification.
+  private func assess(_ samples: [(capturedAt: Int, idleSeconds: Int)]) -> IdleBatchAssessment? {
+    IdleBatchClassifier.assess(
+      samples.enumerated().map { index, sample in
+        Screenshot(
+          id: Int64(index), capturedAt: sample.capturedAt, filePath: "sim.hevc", fileSize: 1,
+          idleSecondsAtCapture: sample.idleSeconds, isDeleted: false)
+      })
   }
 
-  func testWorstCaseBlipDuringIdleStaysWithinClassifierGapLimit() {
+  func testWorstCaseBlipDuringIdleStaysWithinClassifierGapLimit() throws {
     // Simulate a full idle batch at the throttled cadence, with one brief
     // input blip landing 1 second before a capture tick — the worst-case
     // placement, since it minimizes the post-blip screenshot's backward
@@ -119,15 +90,13 @@ final class IdleCaptureIntervalTests: XCTestCase {
       t += interval
     }
 
-    let gap = largestUncoveredGapSeconds(samples: samples)
-    XCTAssertLessThanOrEqual(
-      gap, 30,
-      "worst-case blip-during-idle gap (\(gap)s) exceeds IdleBatchClassifier's 30s limit — "
-        + "the batch would silently fall out of idle classification"
-    )
+    let assessment = try XCTUnwrap(
+      assess(samples), "the batch silently fell out of idle classification")
+    // The blip leaves the time from the previous capture to the input uncovered.
+    XCTAssertEqual(assessment.largestUncoveredGapSeconds, interval - 1)
   }
 
-  func testFullyIdleBatchAtThrottledCadenceHasZeroGap() {
+  func testFullyIdleBatchAtThrottledCadenceHasZeroGap() throws {
     // Sanity check: with no activity blip, consecutive throttled-cadence
     // screenshots fully cover the batch (each one's idle window reaches
     // back past the previous screenshot).
@@ -139,7 +108,7 @@ final class IdleCaptureIntervalTests: XCTestCase {
       t += interval
     }
 
-    XCTAssertEqual(largestUncoveredGapSeconds(samples: samples), 0)
+    XCTAssertEqual(try XCTUnwrap(assess(samples)).largestUncoveredGapSeconds, 0)
   }
 
   func testDisabledPreferenceAlwaysReturnsBaseInterval() {
@@ -195,16 +164,14 @@ final class IdleCaptureIntervalTests: XCTestCase {
     XCTAssertNotNil(IdleBatchClassifier.assess(shots))
   }
 
-  func testEverySampledBlipKeepsQualifiedIdleRatio() {
+  func testOneBlipAnywhereStillClassifiesAsIdle() throws {
     let interval = Int(IdleCaptureDefaults.throttledIntervalSeconds)
     for blip in stride(from: 0, through: 900, by: interval) {
       let shots = screenshotsForSimulatedIdleBatch(batchStart: 0, batchEnd: 900, blipAt: blip)
-      let qualified = shots.filter {
-        ($0.idleSecondsAtCapture ?? 0) >= IdleBatchRules.qualifyingIdleSecondsAtCapture
-      }.count
-      XCTAssertGreaterThanOrEqual(
-        Double(qualified) / Double(shots.count), IdleBatchRules.requiredQualifiedIdleRatio,
-        "blip at \(blip) must preserve the classifier's qualified-sample ratio")
+      let assessment = try XCTUnwrap(IdleBatchClassifier.assess(shots), "blip at \(blip)")
+      XCTAssertLessThanOrEqual(
+        assessment.largestUncoveredGapSeconds, IdleBatchRules.maxAllowedUncoveredGapSeconds,
+        "blip at \(blip)")
     }
   }
 

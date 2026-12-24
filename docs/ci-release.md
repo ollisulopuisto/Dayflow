@@ -2,11 +2,15 @@
 
 ## Routine CI
 
-Pushes to `main` and `koti-batching` run XCTest suites selected from the changed paths. The selector always includes a small smoke set, adds the directly affected area, and falls back to all tests for unknown source/configuration changes or when it cannot identify the push range. Test changes run the classes declared in the changed test files.
+**Build macOS app** runs the full `DayflowTests` suite on every pull request, on pushes to `main` and `koti-batching`, and once a week. Running the tests takes well under a minute; almost all of the job is compiling, so there is no reduced selection. Pushes that only change documentation do not start it. If a newer commit arrives while a run is queued or in progress, GitHub cancels the older run.
 
-A weekly scheduled run executes the full `DayflowTests` suite to catch outdated impact mappings. Manual runs also use the full suite unless the explicit urgent `skip_tests` option is selected. Documentation-only changes do not start the macOS runner. If a newer commit arrives on the same branch while a build is queued or running, GitHub cancels the older run.
+**Release guard tests** runs every Python test in the repository on every pull request and push to `main`. `scripts/ci/run_python_tests.py` finds the `test_*.py` files itself and fails if one of them runs no tests. Run the same command locally before pushing.
 
-Tests remain in one `xcodebuild test` invocation, so the app and unit-test bundle compile once per run. CI skips the separate UI-test target, whose runner is not configured for this headless workflow. This avoids paying for multiple macOS runners/builds just to shard test execution. The weekly full unit-test run is the backstop for the focused per-push selections.
+**Launch check** builds the Release app with an update feed and starts it, on pull requests that change Sparkle, app startup or the release scripts. `scripts/ci/launch_check.sh` needs the app to stay up, show a window and start Sparkle. The release workflow runs the same script before it publishes anything. Unit tests cannot replace it: they run a Debug build, where updates are off.
+
+CI skips the UI test target, whose runner is not configured for this headless workflow.
+
+GitHub sometimes has no Mac for a job and cancels it, which shows as a failed run. **Re-run jobs that got no runner** starts those again, up to five times. It leaves every other failure alone. The release workflow is not included, because only the owner may start it.
 
 ## Urgent build without waiting for unit tests
 

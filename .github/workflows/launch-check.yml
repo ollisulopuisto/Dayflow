@@ -1,0 +1,53 @@
+name: Launch check
+# Builds the app the way a release does, with an update feed, and starts it.
+# The unit tests run a Debug build without a feed, so they never start Sparkle.
+on:
+  pull_request:
+    paths:
+      - '**/Package.resolved'
+      - 'Dayflow/Dayflow.xcodeproj/project.pbxproj'
+      - 'Dayflow/Dayflow/Info.plist'
+      - 'Dayflow/Dayflow/App/**'
+      - 'Dayflow/Dayflow/System/UpdaterManager.swift'
+      - 'Dayflow/Dayflow/System/SilentUserDriver.swift'
+      - 'scripts/ci/launch_check.sh'
+      - 'scripts/ci/count_windows.swift'
+      - 'scripts/ci/sparkle_feed.py'
+      - '.github/workflows/launch-check.yml'
+      - '.github/workflows/release.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  launch:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add an update feed with a throwaway key
+        run: |
+          set -euo pipefail
+          SPARKLE_PRIVATE_KEY=$(openssl rand -base64 32) \
+            python3 scripts/ci/sparkle_feed.py stamp Dayflow/Dayflow/Info.plist \
+              --run-number 1 --run-attempt 1
+          # Never older than the published build, so this app has nothing to install.
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 999999' Dayflow/Dayflow/Info.plist
+      - name: Build the Release app
+        run: >-
+          xcodebuild
+          -project Dayflow/Dayflow.xcodeproj
+          -scheme Dayflow
+          -configuration Release
+          -derivedDataPath build
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+          CURRENT_PROJECT_VERSION=999999
+          CODE_SIGNING_ALLOWED=NO
+          build
+      - name: Sign for this machine and start it
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release/Dayflow.app
+          codesign --force --deep --sign - "$APP"
+          scripts/ci/launch_check.sh "$APP"

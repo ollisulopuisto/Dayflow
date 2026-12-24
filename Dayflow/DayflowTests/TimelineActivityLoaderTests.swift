@@ -129,7 +129,7 @@ final class TimelineActivityLoaderTests: XCTestCase {
   }
 
   func testDisplayableCardsKeepsOnlyRetryableFailedCards() throws {
-    let store = StorageManager.shared
+    let store = makeTemporaryStore()
 
     // A failed card is retryable only when at least one of its batch's
     // screenshot files still exists on disk.
@@ -170,7 +170,7 @@ final class TimelineActivityLoaderTests: XCTestCase {
   }
 
   func testDisplayableCardsQueriesScreenshotsOnceForManyFailedCards() {
-    let store = StorageManager.shared
+    let store = makeTemporaryStore()
     let baseTs = 8_000_000
     var cards: [TimelineCard] = []
 
@@ -233,6 +233,15 @@ final class SidebarShortcutTests: XCTestCase {
     XCTAssertEqual(SidebarIcon.forCommandNumber(3), .weekly)
     XCTAssertEqual(SidebarIcon.forCommandNumber(4), .chat)
     XCTAssertEqual(SidebarIcon.forCommandNumber(5), .agents)
+  }
+
+  /// The sidebar draws `allCases`, so ⌘1–⌘5 and the labels must follow that order.
+  func testCommandNumbersAndLabelsFollowTheSidebar() {
+    let sections = SidebarIcon.allCases.filter { $0 != .settings }
+    XCTAssertEqual(sections.compactMap(\.commandNumber), Array(1...sections.count))
+    for section in sections {
+      XCTAssertEqual(section.commandNumber.flatMap(SidebarIcon.forCommandNumber), section)
+    }
   }
 
   func testCommandNumbersOutsideTheMainSectionsSelectNothing() {
@@ -376,7 +385,7 @@ final class BrowserPrivacyDecisionTests: XCTestCase {
 }
 
 final class TimelineModeSwitchLayoutTests: XCTestCase {
-  func testSwitchIsWideEnoughForEveryMode() {
+  func testSwitchWidthGrowsWithTheNumberOfModes() {
     // A fixed 104pt container clipped the row to Day and Week once Hour and Month existed.
     XCTAssertEqual(
       TimelineMode.switchWidth, TimelineMode.segmentWidth * CGFloat(TimelineMode.allCases.count))

@@ -1,15 +1,10 @@
 name: Release guard tests
+# Every Python test in the repository, on every change. The runner finds the
+# tests itself, so a new test file never needs to be added here.
 on:
+  push:
+    branches: [main]
   pull_request:
-    paths:
-      - 'scripts/ci/verify_entitlements.py'
-      - 'scripts/ci/test_verify_entitlements.py'
-      - 'scripts/ci/sparkle_feed.py'
-      - 'scripts/ci/test_sparkle_feed.py'
-      - 'scripts/ci/test_upstream_merge_contract.py'
-      - 'Dayflow/Dayflow/Info.plist'
-      - '.github/workflows/release.yml'
-      - '.github/workflows/entitlement-guard.yml'
 permissions:
   contents: read
 jobs:
@@ -18,9 +13,5 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Unit tests for the entitlement guard
-        run: python3 scripts/ci/test_verify_entitlements.py -v
-      - name: Update feed and fork contract
-        run: |
-          python3 scripts/ci/test_sparkle_feed.py -v
-          python3 scripts/ci/test_upstream_merge_contract.py -v
+      - name: All Python tests
+        run: python3 scripts/ci/run_python_tests.py

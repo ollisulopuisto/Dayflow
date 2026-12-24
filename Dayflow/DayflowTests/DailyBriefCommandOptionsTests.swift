@@ -56,15 +56,13 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
   /// The period summary passes `--setting-sources ""` so the user's Claude settings,
   /// plugins and hooks don't load; older Claude CLIs drop the flag instead of failing.
   func testSettingSourcesFlagIsPassedAndDroppedOnOldCLIs() throws {
-    let opts = ClaudeCLIStructuredOutputOptions(
-      tools: "", jsonSchema: "{}", name: "dayflow-daily-brief-summary", settingSources: "")
     let runner = ChatCLIProcessRunner()
     let parts = runner.buildClaudeCommandParts(
       prompt: "ignored",
       imagePaths: [],
       model: DailyBriefGenerator.model,
       disableTools: false,
-      profile: .structuredOutput(opts)
+      profile: .structuredOutput(DailyBriefRangeSummarizer.claudeOptions)
     )
     let flagIndex = try XCTUnwrap(parts.firstIndex(of: "--setting-sources"))
     XCTAssertEqual(parts[flagIndex + 1], LoginShellRunner.shellEscape(""))
@@ -75,12 +73,19 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
     XCTAssertFalse(stripped.contains("--setting-sources"))
   }
 
-  func testReadingCooldownLedgerTracksTopicsDomainsAndWindow() {
+  func testReadingCooldownLedgerTracksTopicsDomainsAndWindow() throws {
     let oldBrief = makeBrief(
       day: "2026-10-15",
       reading: [
         DailyBriefReadingItem(
           title: "Too old", url: "https://old.example.com/post", topicSlug: "ancient-topic")
+      ]
+    )
+    let twentyDaysAgo = makeBrief(
+      day: "2026-11-09",
+      reading: [
+        DailyBriefReadingItem(
+          title: "Past topic window", url: "https://past.example.com/a", topicSlug: "past-topic")
       ]
     )
     let tenDaysAgo = makeBrief(
@@ -106,21 +111,28 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
     )
 
     let ledger = DailyBriefGenerator.readingCooldownLedger(
-      from: [oldBrief, tenDaysAgo, twoDaysAgo], today: "2026-11-29")
+      from: [oldBrief, twentyDaysAgo, tenDaysAgo, twoDaysAgo], today: "2026-11-29")
 
     XCTAssertFalse(ledger.contains("Too old"))
     XCTAssertFalse(ledger.contains("ancient-topic"))
-    XCTAssertTrue(ledger.contains("ai-sycophancy"))
-    XCTAssertTrue(ledger.contains("ui-animation-timing"))
-    XCTAssertTrue(ledger.contains("chip-controls"))
-    // Domain cooldown covers last 7 days only, excluding multi-author platforms like github.com.
-    XCTAssertTrue(ledger.contains("emilkowal.ski"))
-    XCTAssertTrue(ledger.contains("news.example.com"))
-    let domainLine =
-      ledger.split(separator: "\n").first { $0.contains("Cooled-down domains") }.map(String.init)
-      ?? ""
-    XCTAssertFalse(domainLine.contains("mid.example.com"))
-    XCTAssertFalse(domainLine.contains("github.com"))
+    // Everything in the 30-day window is listed as already recommended.
+    XCTAssertTrue(ledger.contains("https://past.example.com/a"))
+    // The cooldown lines themselves, not the history below them, which repeats the same words.
+    func line(_ heading: String) throws -> String {
+      try XCTUnwrap(ledger.components(separatedBy: "\n").first { $0.contains(heading) })
+    }
+    // Topics cool down for 14 days.
+    let topics = try line("Cooled-down topics")
+    for topic in ["ai-sycophancy", "ui-animation-timing", "caret-position", "chip-controls"] {
+      XCTAssertTrue(topics.contains(topic), topic)
+    }
+    XCTAssertFalse(topics.contains("past-topic"))
+    // Domains cool down for 7 days, except multi-author platforms like github.com.
+    let domains = try line("Cooled-down domains")
+    XCTAssertTrue(domains.contains("emilkowal.ski"))
+    XCTAssertTrue(domains.contains("news.example.com"))
+    XCTAssertFalse(domains.contains("mid.example.com"))
+    XCTAssertFalse(domains.contains("github.com"))
   }
 
   func testDeduplicateReadingAndNewsDropsPriorURLsAndSameDayDupes() {
@@ -187,18 +199,14 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
       prompt: "hello",
       model: "gpt-6-luna"
     )
-    XCTAssertTrue(defaultParts.contains("web_search=disabled"))
+    XCTAssertTrue(defaultParts.contains("'web_search=disabled'"))
     XCTAssertFalse(defaultParts.contains("--output-schema"))
     XCTAssertFalse(defaultParts.contains("--ignore-rules"))
     XCTAssertFalse(defaultParts.contains("-s"))
 
     // Daily Brief Codex run enables live web search, read-only sandbox, strict schema, and ignores rules.
-    let briefOptions = CodexCLIExecutionOptions(
-      webSearch: "live",
-      sandbox: "read-only",
-      outputSchemaPath: "/tmp/schema.json",
-      ignoreRules: true
-    )
+    let briefOptions = DailyBriefGenerator.codexOptions(
+      webSearch: "live", schemaPath: "/tmp/schema.json")
     let briefParts = ChatCLIProcessRunner.buildCodexCommandParts(
       executableCommand: "codex",
       prompt: "brief prompt",
@@ -210,11 +218,16 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
     XCTAssertTrue(briefParts.contains("--ephemeral"))
     XCTAssertTrue(briefParts.contains("--ignore-user-config"))
     XCTAssertTrue(briefParts.contains("--ignore-rules"))
-    XCTAssertTrue(briefParts.contains("web_search=live"))
-    XCTAssertFalse(briefParts.contains("web_search=disabled"))
-    XCTAssertTrue(briefParts.contains("-s"))
-    XCTAssertTrue(briefParts.contains("read-only"))
-    XCTAssertTrue(briefParts.contains("--output-schema"))
+    XCTAssertTrue(briefParts.contains("'web_search=live'"))
+    XCTAssertFalse(briefParts.contains("'web_search=disabled'"))
+    let flags = zip(briefParts, briefParts.dropFirst()).map { "\($0) \($1)" }
+    XCTAssertTrue(flags.contains("-s 'read-only'"))
+    XCTAssertTrue(flags.contains("--output-schema '/tmp/schema.json'"))
+    XCTAssertTrue(
+      DailyBriefGenerator.codexExtrasConfigOverrides.contains("features.shell_tool=false"))
+    for override in DailyBriefGenerator.codexExtrasConfigOverrides {
+      XCTAssertTrue(flags.contains("-c \(LoginShellRunner.shellEscape(override))"), override)
+    }
   }
 
   func testStrictOpenAISchemaCoversAllPropertiesAndDecodesNullOptionals() throws {
@@ -273,19 +286,24 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
     XCTAssertEqual(decoded.relatedReading?.first?.topicSlug, "agent-ui-taste")
   }
 
-  func testAdaptedExtrasPromptMatchesProvider() {
-    let base =
-      "For the web you have **WebSearch** and **WebFetch**. Open every link you plan to include with WebFetch."
+  /// The real prompt: the other providers have no tools by Claude's names, so a wording change
+  /// that the adaptation misses must fail here.
+  func testAdaptedExtrasPromptNamesOnlyTheProvidersOwnTools() {
+    let base = DailyBriefPrompt.extrasTemplate
+    XCTAssertTrue(base.contains("WebFetch"))
     XCTAssertEqual(DailyBriefGenerator.adaptedExtrasPrompt(base, for: .claude), base)
 
-    let codexPrompt = DailyBriefGenerator.adaptedExtrasPrompt(base, for: .chatGPT)
-    XCTAssertFalse(codexPrompt.contains("WebFetch"))
-    XCTAssertTrue(codexPrompt.contains("opening the page"))
-
-    let geminiPrompt = DailyBriefGenerator.adaptedExtrasPrompt(base, for: .gemini)
-    XCTAssertFalse(geminiPrompt.contains("WebFetch"))
-    XCTAssertTrue(geminiPrompt.contains("Google Search"))
-    XCTAssertTrue(geminiPrompt.contains("vertexaisearch"))
+    for (provider, phrase) in [
+      (DailyBriefGenerator.Provider.chatGPT, "open the top 3–5 candidate URLs"),
+      (DailyBriefGenerator.Provider.gemini, "verify the top 3–5 candidate URLs with URL context"),
+    ] {
+      let prompt = DailyBriefGenerator.adaptedExtrasPrompt(base, for: provider)
+      XCTAssertFalse(prompt.contains("WebFetch"), "\(provider)")
+      XCTAssertFalse(prompt.contains("WebSearch"), "\(provider)")
+      XCTAssertTrue(prompt.contains(phrase), "\(provider)")
+    }
+    XCTAssertTrue(
+      DailyBriefGenerator.adaptedExtrasPrompt(base, for: .gemini).contains("vertexaisearch"))
   }
 
   func testWebURLRejectsSearchRedirectLinks() {

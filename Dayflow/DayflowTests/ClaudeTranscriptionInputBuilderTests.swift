@@ -156,6 +156,7 @@ final class ClaudeTranscriptionInputBuilderTests: XCTestCase {
     let representation = try XCTUnwrap(NSBitmapImageRep(data: jpegData))
     XCTAssertEqual(representation.pixelsWide, 2560)
     XCTAssertEqual(representation.pixelsHigh, 864)
+    try assertEachTileShowsItsOwnFrame(sheet: representation, frames: prepared.selectedScreenshots)
     XCTAssertEqual(ClaudeTranscriptionInputBuilder.jpegCompressionQuality, 0.90)
     XCTAssertEqual(
       prepared.originalResolutionImagePaths,
@@ -268,6 +269,30 @@ final class ClaudeTranscriptionInputBuilderTests: XCTestCase {
       confidence: confidence,
       boundingBox: .init(x: x, y: y, width: width, height: height)
     )
+  }
+
+  /// Every fixture frame has its own colour, so the colour in a tile tells which frame
+  /// was drawn there: tiles run left to right, then top to bottom.
+  private func assertEachTileShowsItsOwnFrame(
+    sheet: NSBitmapImageRep, frames: [Screenshot]
+  ) throws {
+    func rgb(_ image: NSBitmapImageRep, _ x: Int, _ y: Int) throws -> [CGFloat] {
+      let color = try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
+      return [color.redComponent, color.greenComponent, color.blueComponent]
+    }
+    // Lower right of the picture, away from the frame's text and the tile's number.
+    let sources = try frames.map { frame in
+      let data = try Data(contentsOf: URL(fileURLWithPath: frame.filePath))
+      return try rgb(try XCTUnwrap(NSBitmapImageRep(data: data)), 560, 310)
+    }
+    for index in frames.indices {
+      let tile = try rgb(sheet, index % 5 * 512 + 448, index / 5 * 288 + 248)
+      let distances = sources.map { source in
+        zip(source, tile).map { ($0 - $1) * ($0 - $1) }.reduce(0, +)
+      }
+      let nearest = distances.indices.min { distances[$0] < distances[$1] }
+      XCTAssertEqual(nearest, index, "tile \(index + 1) shows another frame")
+    }
   }
 
   private func writeFixtureImage(index: Int, to url: URL) throws {

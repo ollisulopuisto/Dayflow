@@ -25,6 +25,20 @@ final class GeminiActivityCardsTests: XCTestCase {
     XCTAssertNil(result.error)
   }
 
+  func testCoverageAcceptsSplitsAndSmallShortfallsOnly() {
+    for check in coverageChecks {
+      let result = provider.validateTimeCoverage(
+        existingCards: [makeCard(start: check.input.0, end: check.input.1, title: "Existing")],
+        newCards: check.output.map { makeCard(start: $0.0, end: $0.1, title: "New") })
+      XCTAssertEqual(result.isValid, check.missing == nil, "\(check)")
+      if let missing = check.missing {
+        XCTAssertTrue(
+          result.error?.hasPrefix("Missing coverage for time segments: \(missing)") ?? false,
+          "\(result.error ?? "no error") for \(check)")
+      }
+    }
+  }
+
   func testValidateTimelineRejectsZeroOrNegativeDurationCards() {
     // Zero duration card as final card
     let zeroDurationFinalCards = [

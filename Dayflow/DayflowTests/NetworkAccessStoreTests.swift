@@ -53,7 +53,14 @@ final class NetworkAccessStoreTests: XCTestCase {
     XCTAssertEqual(freshStore.scope, .localNetwork)
   }
 
-  func testSharedIsSingleton() {
-    XCTAssertTrue(NetworkAccessStore.shared === NetworkAccessStore.shared)
+  /// Older versions stored a yes/no choice. Yes keeps its meaning until the user
+  /// picks a scope, and must not come back after that.
+  func testOldYesNoChoiceIsKeptUntilAScopeIsChosen() {
+    defaults.set(true, forKey: "networkAccessAllowed")
+    XCTAssertEqual(store.scope, .anyNetwork)
+
+    store.setScope(.localhostOnly)
+    XCTAssertEqual(store.scope, .localhostOnly)
+    XCTAssertNil(defaults.object(forKey: "networkAccessAllowed"))
   }
 }

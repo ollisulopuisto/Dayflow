@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 @testable import Dayflow
@@ -157,5 +158,10 @@ final class BIP39WordlistTests: XCTestCase {
     XCTAssertEqual(BIP39Wordlist.words, BIP39Wordlist.words.sorted())
     XCTAssertEqual(BIP39Wordlist.words.first, "abandon")
     XCTAssertEqual(BIP39Wordlist.words.last, "zoo")
+    // The standard's english.txt: a misspelled word would silently stop being masked.
+    let file = Data((BIP39Wordlist.words.joined(separator: "\n") + "\n").utf8)
+    XCTAssertEqual(
+      SHA256.hash(data: file).map { String(format: "%02x", $0) }.joined(),
+      "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda")
   }
 }

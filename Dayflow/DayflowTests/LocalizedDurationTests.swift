@@ -2,65 +2,35 @@ import XCTest
 
 @testable import Dayflow
 
+/// The scheme runs tests in US English, so the exact text can be checked.
 final class LocalizedDurationTests: XCTestCase {
-  func testZeroSecondsReturnsZeroMinutes() {
-    let result = LocalizedDuration.string(0)
-    XCTAssertFalse(result.isEmpty)
-    XCTAssertEqual(result, LocalizedDuration.string(0))
+  func testMinutesAndHours() {
+    XCTAssertEqual(LocalizedDuration.string(60), "1 minute")
+    XCTAssertEqual(LocalizedDuration.string(120), "2 minutes")
+    XCTAssertEqual(LocalizedDuration.string(3600), "1 hour")
+    XCTAssertEqual(LocalizedDuration.string(5400), "1 hour, 30 minutes")
+    XCTAssertEqual(LocalizedDuration.string(7200), "2 hours")
   }
 
-  func testSecondsLessThanSixtyAreFlooredToZero() {
-    let zeroResult = LocalizedDuration.string(0)
-    XCTAssertEqual(LocalizedDuration.string(30), zeroResult)
-    XCTAssertEqual(LocalizedDuration.string(59.9), zeroResult)
+  func testAbbreviatedStyle() {
+    XCTAssertEqual(LocalizedDuration.string(5400, style: .abbreviated), "1h 30m")
   }
 
-  func testNegativeSecondsAreHandledAsZero() {
-    let zeroResult = LocalizedDuration.string(0)
-    XCTAssertEqual(LocalizedDuration.string(-10), zeroResult)
-    XCTAssertEqual(LocalizedDuration.string(-3600), zeroResult)
+  func testMoreThanADayStaysInHours() {
+    XCTAssertEqual(LocalizedDuration.string(25 * 3600), "25 hours")
   }
 
-  func testExactMinutesAreFormattedCorrectly() {
-    let oneMinute = LocalizedDuration.string(60)
-    let twoMinutes = LocalizedDuration.string(120)
-
-    XCTAssertFalse(oneMinute.isEmpty)
-    XCTAssertFalse(twoMinutes.isEmpty)
-    XCTAssertNotEqual(oneMinute, twoMinutes)
+  func testLessThanAMinuteAndNegativeTimeAreZero() {
+    let zero = LocalizedDuration.string(0)
+    XCTAssertTrue(zero.hasPrefix("0 "), zero)
+    for seconds in [30, 59.9, -10, -3600] {
+      XCTAssertEqual(LocalizedDuration.string(seconds), zero)
+    }
   }
 
-  func testRemainingSecondsInMinuteAreFloored() {
-    let oneMinute = LocalizedDuration.string(60)
-    XCTAssertEqual(LocalizedDuration.string(61), oneMinute)
-    XCTAssertEqual(LocalizedDuration.string(89), oneMinute)
-    XCTAssertEqual(LocalizedDuration.string(119.9), oneMinute)
-  }
-
-  func testHourAndMinuteCombinations() {
-    let oneHour = LocalizedDuration.string(3600)
-    let oneHourThirtyMins = LocalizedDuration.string(5400)
-    let twoHours = LocalizedDuration.string(7200)
-
-    XCTAssertFalse(oneHour.isEmpty)
-    XCTAssertFalse(oneHourThirtyMins.isEmpty)
-    XCTAssertFalse(twoHours.isEmpty)
-
-    XCTAssertNotEqual(oneHour, oneHourThirtyMins)
-    XCTAssertNotEqual(oneHour, twoHours)
-  }
-
-  func testAbbreviatedStyleFormatting() {
-    let fullStyle = LocalizedDuration.string(5400, style: .full)
-    let abbreviatedStyle = LocalizedDuration.string(5400, style: .abbreviated)
-
-    XCTAssertFalse(abbreviatedStyle.isEmpty)
-    XCTAssertNotEqual(fullStyle, abbreviatedStyle)
-  }
-
-  func testLargeDurationsExceedingTwentyFourHours() {
-    // 25 hours = 25 * 3600 = 90,000 seconds
-    let twentyFiveHours = LocalizedDuration.string(90000)
-    XCTAssertFalse(twentyFiveHours.isEmpty)
+  func testRemainingSecondsAreFloored() {
+    for seconds in [61, 89, 119.9] {
+      XCTAssertEqual(LocalizedDuration.string(seconds), "1 minute")
+    }
   }
 }

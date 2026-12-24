@@ -207,6 +207,11 @@ extension DailyBriefGenerator {
 
   // MARK: - Running Codex
 
+  static func codexOptions(webSearch: String, schemaPath: String) -> CodexCLIExecutionOptions {
+    CodexCLIExecutionOptions(
+      webSearch: webSearch, sandbox: "read-only", outputSchemaPath: schemaPath, ignoreRules: true)
+  }
+
   static func runStructuredCodex(
     prompt: String,
     schema: [String: Any],
@@ -231,12 +236,7 @@ extension DailyBriefGenerator {
     defer { try? FileManager.default.removeItem(at: schemaURL) }
 
     let runner = ChatCLIProcessRunner()
-    let options = CodexCLIExecutionOptions(
-      webSearch: webSearch,
-      sandbox: "read-only",
-      outputSchemaPath: schemaURL.path,
-      ignoreRules: true
-    )
+    let options = codexOptions(webSearch: webSearch, schemaPath: schemaURL.path)
 
     func invoke(model activeModel: String, effort activeEffort: String) throws -> ChatCLIRunResult {
       do {

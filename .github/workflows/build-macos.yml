@@ -19,7 +19,7 @@ on:
         required: false
         default: false
   schedule:
-    # Run the complete XCTest suite weekly to catch stale impact mappings.
+    # A weekly run catches tests that break with time or with a new runner image.
     - cron: '0 3 * * 1'
 
 concurrency:
@@ -37,32 +37,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-        with:
-          # A one-commit push compares against its first parent; deeper batches
-          # fall back to the full suite when the base is not present locally.
-          fetch-depth: 2
-      - name: Select affected XCTest suites
-        id: test-selection
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_tests) }}
-        run: python3 scripts/ci/select_xcode_test_suites.py >> "$GITHUB_OUTPUT"
       - name: Run unit tests
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_tests) }}
-        env:
-          TEST_MODE: ${{ steps.test-selection.outputs.mode }}
-          TEST_SUITES: ${{ steps.test-selection.outputs.suites }}
-          TEST_REASON: ${{ steps.test-selection.outputs.reason }}
         run: |
           set -euo pipefail
-          echo "Test selection: $TEST_MODE ($TEST_REASON)"
-          # Keep the array non-empty: macOS system Bash treats expanding an
-          # empty array under `set -u` as an unbound variable.
-          test_args=(-derivedDataPath build CODE_SIGNING_ALLOWED=NO)
-          if [[ "$TEST_MODE" == selected ]]; then
-            IFS="," read -r -a suites <<< "$TEST_SUITES"
-            for suite in "${suites[@]}"; do
-              test_args+=("-only-testing:DayflowTests/$suite")
-            done
-          fi
           # The synthetic native fixture is written by XCTest; parallel test
           # execution suppresses its stdout, so expose pixels from this same
           # existing job after the test finishes. Never retain a stale capture.
@@ -73,7 +51,8 @@ jobs:
             -configuration Debug \
             -destination "platform=macOS" \
             -skip-testing:DayflowUITests \
-            "${test_args[@]}" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
             test
           if [[ -f /tmp/dayflow-search-native.png ]]; then
             echo DAYFLOW_SEARCH_NATIVE_PNG_BEGIN

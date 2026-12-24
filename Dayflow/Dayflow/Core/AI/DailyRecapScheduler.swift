@@ -331,34 +331,6 @@ final class DailyRecapScheduler: @unchecked Sendable {
     )
   }
 
-  private static func makeCardsText(day: String, cards: [TimelineCard]) -> String {
-    let ordered = cards.sorted { lhs, rhs in
-      if lhs.startTimestamp == rhs.startTimestamp {
-        return lhs.endTimestamp < rhs.endTimestamp
-      }
-      return lhs.startTimestamp < rhs.startTimestamp
-    }
-
-    guard !ordered.isEmpty else {
-      return String(localized: "No timeline activities were recorded for \(day).")
-    }
-
-    var lines: [String] = ["Timeline activities for \(day):", ""]
-    for (index, card) in ordered.enumerated() {
-      let title = standupLine(from: card) ?? String(localized: "Untitled activity")
-      let start = humanReadableClockTime(card.startTimestamp)
-      let end = humanReadableClockTime(card.endTimestamp)
-      lines.append("\(index + 1). \(start) - \(end): \(title)")
-
-      let summary = card.summary.trimmingCharacters(in: .whitespacesAndNewlines)
-      if !summary.isEmpty, summary != title {
-        lines.append("   \(summary)")
-      }
-    }
-
-    return lines.joined(separator: "\n")
-  }
-
   private static func makeObservationsText(day: String, observations: [Observation]) -> String {
     guard !observations.isEmpty else {
       return String(localized: "No observations were recorded for \(day).")

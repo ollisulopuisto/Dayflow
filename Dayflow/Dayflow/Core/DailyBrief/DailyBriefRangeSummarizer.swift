@@ -26,6 +26,17 @@ enum DailyBriefRangeSummarizer {
     var projects: [Project]
   }
 
+  /// Empty tools and setting sources: the summary needs no tools, and the user's Claude
+  /// settings, plugins and hooks must not load.
+  static var claudeOptions: ClaudeCLIStructuredOutputOptions {
+    ClaudeCLIStructuredOutputOptions(
+      tools: "",
+      jsonSchema: DailyBriefGenerator.jsonString(schema),
+      name: "dayflow-daily-brief-summary",
+      settingSources: ""
+    )
+  }
+
   static func summarize(
     range: DailyBriefSummaryRange,
     entries: [DailyBriefCompletedEntry],
@@ -44,15 +55,9 @@ enum DailyBriefRangeSummarizer {
     let run: DailyBriefGenerator.StructuredClaudeResult
     switch provider {
     case .claude:
-      let options = ClaudeCLIStructuredOutputOptions(
-        tools: "",
-        jsonSchema: DailyBriefGenerator.jsonString(schema),
-        name: "dayflow-daily-brief-summary",
-        settingSources: ""
-      )
       run = try DailyBriefGenerator.runStructuredClaude(
         prompt: summaryPrompt,
-        options: options,
+        options: claudeOptions,
         workingDirectory: FileManager.default.temporaryDirectory,
         timeoutSeconds: timeoutSeconds,
         tooLongMessage: "Claude took too long on the summary, so Dayflow stopped it. Try again."

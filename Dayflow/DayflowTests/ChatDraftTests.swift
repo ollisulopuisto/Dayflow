@@ -7,9 +7,9 @@ final class ChatDraftTests: XCTestCase {
   func testDraftInputPersistsOnChatServiceAcrossViewRecreation() {
     let service = ChatService()
 
-    service.draftInputText = "Summarize yesterday's work"
+    ChatView(chatService: service).inputText = "Summarize yesterday's work"
 
-    XCTAssertEqual(service.draftInputText, "Summarize yesterday's work")
+    XCTAssertEqual(ChatView(chatService: service).inputText, "Summarize yesterday's work")
   }
 
   func testClearConversationClearsDraftInput() {

@@ -82,11 +82,9 @@ final class DailyRecapCardsTextTests: XCTestCase {
       day: "2026-06-16", cards: cards, maxCharacters: 300
     )
     XCTAssertFalse(text.contains("Processing failed"))
-    if text.contains("omitted") {
-      // The omitted count must reference only the 20 real cards, never the 40 total.
-      let omittedReal = (1...20).contains { text.contains("... and \($0) more") }
-      XCTAssertTrue(omittedReal, "omitted count should be <= 20 real activities, not include filtered cards")
-    }
+    // 36 of the 300 characters go to the heading and 36 to each entry, so 7 of the 20 fit.
+    XCTAssertEqual(text.components(separatedBy: "Real activity").count - 1, 7)
+    XCTAssertTrue(text.contains("... and 13 more activities omitted"))
   }
 
   // Boundary: when everything fits, there must be NO truncation notice

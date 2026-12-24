@@ -9,14 +9,14 @@ import GRDB
 /// The footer goes stale when nothing refreshes it (fixed by wiring it to the
 /// week grid's load); this test guards the query itself.
 final class StorageManagerWeeklyTrackedMinutesTests: XCTestCase {
-  private let store = StorageManager.shared
+  private var store: StorageManager!
 
-  // Distant-past window (2001-09-09) so no real usage rows interfere.
   private let rangeStartTs = 1_000_000_000
   private var rangeEndTs: Int { rangeStartTs + 8 * 3600 }
   private var batchId: Int64 = 0
 
   override func setUpWithError() throws {
+    store = makeTemporaryStore()
     try store.db.write { db in
       try db.execute(
         sql: "INSERT INTO analysis_batches(batch_start_ts, batch_end_ts, status) VALUES (?, ?, 'test')",
@@ -25,23 +25,11 @@ final class StorageManagerWeeklyTrackedMinutesTests: XCTestCase {
     }
   }
 
-  override func tearDownWithError() throws {
-    try store.db.write { db in
-      try db.execute(
-        sql: "DELETE FROM timeline_cards WHERE title LIKE 'weekly-total-test-%'")
-      try db.execute(sql: "DELETE FROM analysis_batches WHERE id = ?", arguments: [batchId])
-      try db.execute(
-        sql: "DELETE FROM analysis_batches WHERE batch_end_ts >= ? AND batch_start_ts <= ?",
-        arguments: [rangeStartTs, rangeEndTs])
-      try db.execute(sql: "DELETE FROM screenshots WHERE file_path LIKE 'weekly-total-test-%'")
-    }
-  }
-
   private func insertCard(
     _ title: String, startTs: Int, endTs: Int,
     category: String = "Engineering", deleted: Int = 0
   ) {
-    try? store.db.write { db in
+    XCTAssertNoThrow(try store.db.write { db in
       try db.execute(
         sql: """
           INSERT INTO timeline_cards(
@@ -50,7 +38,7 @@ final class StorageManagerWeeklyTrackedMinutesTests: XCTestCase {
           ) VALUES (?, '', '', ?, ?, '2001-09-09', ?, '', ?, '', '', '{}', ?)
           """,
         arguments: [batchId, startTs, endTs, title, category, deleted])
-    }
+    })
   }
 
   func testRecordedDayThresholdClipsBothEndsAfterTimezoneChange() throws {

@@ -26,9 +26,16 @@ final class TimelineCardWindowTests: XCTestCase {
 
   /// A scroll inside one bucket must not change what is drawn.
   func testWindowIsStableWithinABucket() {
-    XCTAssertEqual(
-      TimelineCardWindow.range(bucket: 2, viewportHeight: 800),
-      TimelineCardWindow.range(bucket: 2, viewportHeight: 800))
+    func range(atOffset offset: CGFloat) -> ClosedRange<CGFloat> {
+      TimelineCardWindow.range(
+        bucket: TimelineCardWindow.bucket(layerMinY: -offset), viewportHeight: 800)
+    }
+    let start = TimelineCardWindow.bucketSize * 2
+    let next = TimelineCardWindow.bucketSize * 3
+    for offset in [start + 1, (start + next) / 2, next - 1] {
+      XCTAssertEqual(range(atOffset: offset), range(atOffset: start), "offset \(offset)")
+    }
+    XCTAssertNotEqual(range(atOffset: next), range(atOffset: start))
     let viewport = TimelineCardWindow.viewportHeight(windowContentHeight: nil)
     XCTAssertGreaterThanOrEqual(viewport, 800)
   }

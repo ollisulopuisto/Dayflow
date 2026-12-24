@@ -143,6 +143,8 @@ final class MenuBarLayoutTests: XCTestCase {
       "Check for Updates…", "View Release Notes", "Reset Onboarding…", "Search Timeline",
       "Zoom In Timeline", "Zoom Out Timeline", "Go to Today", "Previous Day, Week or Month",
       "Next Day, Week or Month", "Pause Dayflow", "Resume Dayflow", "Open Recordings",
+      // These replace the system's own items, which must not stay beside them.
+      "Settings…", "Hide Dayflow", "Hide Others", "Show All", "Quit Dayflow",
     ] {
       _ = try item(command, in: items)
     }

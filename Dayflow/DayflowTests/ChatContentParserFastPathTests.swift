@@ -10,9 +10,30 @@ final class ChatContentParserFastPathTests: XCTestCase {
     XCTAssertEqual(content, "You focused most on Tuesday.")
   }
 
-  func testChartFenceIsStillParsed() {
-    let text = "Here:\n```chart type=bar\n{}\n```\nDone."
+  func testChartFenceBecomesAChartBetweenItsTexts() {
+    let text = """
+      Here:
+      ```chart type=bar
+      {"title":"Focus","x":["Mon","Tue"],"y":[2,3.5]}
+      ```
+      Done.
+      """
     let blocks = ChatContentParser.blocks(from: text)
-    XCTAssertGreaterThan(blocks.count, 1)
+    guard blocks.count == 3, case .text(_, let before) = blocks[0],
+      case .chart(.bar(let chart)) = blocks[1], case .text(_, let after) = blocks[2]
+    else { return XCTFail("expected text, bar chart, text; got \(blocks)") }
+    XCTAssertEqual(before.trimmingCharacters(in: .whitespacesAndNewlines), "Here:")
+    XCTAssertEqual(chart.title, "Focus")
+    XCTAssertEqual(chart.labels, ["Mon", "Tue"])
+    XCTAssertEqual(chart.values, [2, 3.5])
+    XCTAssertEqual(after.trimmingCharacters(in: .whitespacesAndNewlines), "Done.")
+  }
+
+  func testBrokenChartIsShownAsText() {
+    let blocks = ChatContentParser.blocks(from: "```chart type=bar\n{}\n```")
+    guard blocks.count == 1, case .text(_, let content) = blocks[0] else {
+      return XCTFail("expected text")
+    }
+    XCTAssertTrue(content.contains("{}"))
   }
 }

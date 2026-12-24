@@ -23,8 +23,8 @@ final class AgentWriteHandlersTests: XCTestCase {
 
   func testActivityUpdateBuildsOneNormalizedRequest() throws {
     let request = try AgentWriteHandlers.validatedActivityUpdate(
-      ["record_id": 42, "title": "  Renamed\n", "category": "Deep Work"],
-      resolveCategoryName: { _ in "Deep Work" }
+      ["record_id": 42, "title": "  Renamed\n", "category": "deep work"],
+      resolveCategoryName: { $0 == "deep work" ? "Deep Work" : "wrong input: \($0)" }
     )
 
     XCTAssertEqual(request.recordId, 42)

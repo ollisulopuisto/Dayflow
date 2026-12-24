@@ -41,11 +41,19 @@ final class ProviderConsentTests: XCTestCase {
     XCTAssertTrue(descriptor?.dataSummary.contains("name") ?? false)
   }
 
-  func testOpenRouterHostMapsToNamedDescriptor() {
-    let descriptor = ProviderConsentDescriptors.forHTTPURL(
-      URL(string: "https://api.openrouter.ai/api/v1/chat/completions"))
-    XCTAssertEqual(descriptor?.key, "http.api.openrouter.ai")
-    XCTAssertEqual(descriptor?.providerName, "OpenRouter")
+  /// The prompt must name the provider for the addresses the presets really use.
+  func testPresetHostsMapToNamedDescriptors() throws {
+    let presets: [(OpenAICompatibleConfiguration, name: String, key: String)] = [
+      (.openRouter(modelID: "m"), "OpenRouter", "http.openrouter.ai"),
+      (.requesty(modelID: "m"), "Requesty", "http.router.requesty.ai"),
+      (.siliconFlow(modelID: "m"), "SiliconFlow", "http.api.siliconflow.com"),
+    ]
+    for preset in presets {
+      let url = try XCTUnwrap(preset.0.chatCompletionsURL)
+      let descriptor = ProviderConsentDescriptors.forHTTPURL(url)
+      XCTAssertEqual(descriptor?.providerName, preset.name)
+      XCTAssertEqual(descriptor?.key, preset.key)
+    }
   }
 
   func testUnknownInternetHostFallsBackToHostScopedKey() {
@@ -117,66 +125,84 @@ final class ProviderConsentTests: XCTestCase {
     key: "cli.codex", providerName: "Codex", destination: "api.openai.com",
     dataSummary: "data")
 
+  /// Set on the main actor right before a request, which registers itself without
+  /// giving the main actor up. So once this reads true, the request is waiting.
+  @MainActor private final class Started {
+    var value = false
+  }
+
+  @MainActor private func makeCoordinator() -> ProviderConsentCoordinator {
+    let coordinator = ProviderConsentCoordinator()
+    coordinator.presentHost = {}
+    return coordinator
+  }
+
+  @MainActor private func request(
+    _ descriptor: ProviderConsentDescriptor, from coordinator: ProviderConsentCoordinator
+  ) async -> Task<Bool, Never> {
+    let started = Started()
+    let task = Task { @MainActor in
+      started.value = true
+      return await coordinator.requestConsent(for: descriptor)
+    }
+    await waitUntil("the request to register") { started.value }
+    return task
+  }
+
+  @MainActor private func waitUntil(_ what: String, _ condition: () -> Bool) async {
+    let deadline = Date().addingTimeInterval(10)
+    while !condition(), Date() < deadline {
+      try? await Task.sleep(nanoseconds: 5_000_000)
+    }
+    XCTAssertTrue(condition(), "Timed out waiting for \(what)")
+  }
+
   /// Approving one provider must never resume or authorize a concurrent send
   /// to another provider: each decision resumes only its own waiters.
+  @MainActor
   func testApprovalResumesOnlyTheShownProvider() async {
-    let coordinator = await MainActor.run { () -> ProviderConsentCoordinator in
-      let coordinator = ProviderConsentCoordinator()
-      coordinator.presentHost = {}
-      return coordinator
-    }
+    let coordinator = makeCoordinator()
+    let claudeTask = await request(Self.claudeDescriptor, from: coordinator)
+    let codexTask = await request(Self.codexDescriptor, from: coordinator)
+    await waitUntil("Claude's prompt") { coordinator.pendingDescriptor?.key == "cli.claude" }
 
-    let claudeTask = Task { await coordinator.requestConsent(for: Self.claudeDescriptor) }
-    try? await Task.sleep(nanoseconds: 50_000_000)
-    let codexTask = Task { await coordinator.requestConsent(for: Self.codexDescriptor) }
-    try? await Task.sleep(nanoseconds: 50_000_000)
-
-    var pending = await coordinator.pendingDescriptor
-    XCTAssertEqual(pending?.key, "cli.claude")
-
-    await coordinator.respond(true)
+    coordinator.respond(true)
     let claudeAllowed = await claudeTask.value
     XCTAssertTrue(claudeAllowed)
 
     // Codex was not resumed by Claude's approval: it is still waiting on its
     // own modal, which the coordinator presents after the dismissal settles.
-    try? await Task.sleep(nanoseconds: 150_000_000)
-    pending = await coordinator.pendingDescriptor
-    XCTAssertEqual(pending?.key, "cli.codex")
+    await waitUntil("Codex's prompt") { coordinator.pendingDescriptor?.key == "cli.codex" }
 
-    await coordinator.respond(false)
+    coordinator.respond(false)
     let codexAllowed = await codexTask.value
     XCTAssertFalse(codexAllowed)
-    let isShowing = await coordinator.isShowingModal
-    XCTAssertFalse(isShowing)
+    XCTAssertFalse(coordinator.isShowingModal)
   }
 
   /// Two waits on the same provider share its single prompt.
+  @MainActor
   func testConcurrentWaitsForSameProviderShareOnePrompt() async {
-    let coordinator = await MainActor.run { () -> ProviderConsentCoordinator in
-      let coordinator = ProviderConsentCoordinator()
-      coordinator.presentHost = {}
-      return coordinator
-    }
+    let coordinator = makeCoordinator()
+    var prompts = 0
+    coordinator.presentHost = { prompts += 1 }
+    let first = await request(Self.claudeDescriptor, from: coordinator)
+    let second = await request(Self.claudeDescriptor, from: coordinator)
+    await waitUntil("Claude's prompt") { coordinator.pendingDescriptor?.key == "cli.claude" }
 
-    let first = Task { await coordinator.requestConsent(for: Self.claudeDescriptor) }
-    try? await Task.sleep(nanoseconds: 50_000_000)
-    let second = Task { await coordinator.requestConsent(for: Self.claudeDescriptor) }
-    try? await Task.sleep(nanoseconds: 50_000_000)
-
-    let pending = await coordinator.pendingDescriptor
-    XCTAssertEqual(pending?.key, "cli.claude")
-
-    await coordinator.respond(true)
+    coordinator.respond(true)
     let firstAllowed = await first.value
     let secondAllowed = await second.value
     XCTAssertTrue(firstAllowed)
     XCTAssertTrue(secondAllowed)
 
-    // No second modal was queued for the same provider.
-    let next = await coordinator.pendingDescriptor
-    XCTAssertNil(next)
-    let isShowing = await coordinator.isShowingModal
-    XCTAssertFalse(isShowing)
+    // `respond` schedules the next prompt on the main queue. Let that turn pass:
+    // no second modal may come up for the same provider.
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+    XCTAssertEqual(prompts, 1)
+    XCTAssertNil(coordinator.pendingDescriptor)
+    XCTAssertFalse(coordinator.isShowingModal)
   }
 }

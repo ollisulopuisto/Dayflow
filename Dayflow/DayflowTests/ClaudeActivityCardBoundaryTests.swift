@@ -944,7 +944,7 @@ final class ClaudeActivityCardBoundaryTests: XCTestCase {
     )
   }
 
-  func testFreshSegmentPolicyRejectsMultipleCardsAndWrongBounds() {
+  func testFreshSegmentPolicyRejectsMultipleCards() {
     let result = provider.validateClaudeCardPolicy(
       [
         card(start: "9:01 AM", end: "9:11 AM", title: "First"),
@@ -958,6 +958,24 @@ final class ClaudeActivityCardBoundaryTests: XCTestCase {
 
     XCTAssertFalse(result.isValid)
     XCTAssertTrue(result.error?.contains("exactly one card") ?? false)
+  }
+
+  func testFreshSegmentPolicyRejectsWrongBounds() {
+    for (start, end, isValid) in [
+      ("9:00 AM", "9:20 AM", true), ("9:01 AM", "9:20 AM", false), ("9:00 AM", "9:19 AM", false),
+    ] {
+      let result = provider.validateClaudeCardPolicy(
+        [card(start: start, end: end, title: "Only")],
+        requiresSingleCard: true,
+        expectedStartTime: "9:00 AM",
+        expectedEndTime: "9:20 AM",
+        allowsSingleShortCard: false
+      )
+      XCTAssertEqual(result.isValid, isValid, "\(start)-\(end)")
+      XCTAssertEqual(
+        result.error?.contains("must cover 9:00 AM - 9:20 AM") ?? false, !isValid,
+        "\(start)-\(end)")
+    }
   }
 
   func testCorrectionPromptRepeatsFreshAndFinalCardRules() {

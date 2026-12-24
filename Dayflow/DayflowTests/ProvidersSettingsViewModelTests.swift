@@ -8,6 +8,7 @@ final class ProvidersSettingsViewModelTests: XCTestCase {
     "llmLocalEngine",
     "llmLocalBaseURL",
     "llmLocalModelId",
+    "llmLocalModelPreset",
     "llmLocalAPIKey",
     "localSetupComplete",
     "chatGPTPromptOverrides",

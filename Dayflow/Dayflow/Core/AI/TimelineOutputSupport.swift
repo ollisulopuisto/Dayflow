@@ -1,5 +1,35 @@
 import Foundation
 
+enum TimelineCoverage {
+  typealias Span = (start: Double, end: Double)
+
+  /// The parts of `inputs` that no output covers, in minutes from midnight. Small gaps are
+  /// included; the caller decides which are too short to matter.
+  static func uncovered(inputs: [Span], outputs: [Span]) -> [Span] {
+    // Clock times carry no date, so after midnight one side can be a day ahead of the other.
+    let day = 24.0 * 60
+    let candidates =
+      outputs
+      .flatMap { span in [-day, 0, day].map { (start: span.start + $0, end: span.end + $0) } }
+      .sorted { $0.start < $1.start }
+
+    var gaps: [Span] = []
+    for input in inputs {
+      var coveredUntil = input.start
+      for output in candidates where output.end > coveredUntil && output.start < input.end {
+        if output.start > coveredUntil {
+          gaps.append((start: coveredUntil, end: output.start))
+        }
+        coveredUntil = output.end
+      }
+      if coveredUntil < input.end {
+        gaps.append((start: coveredUntil, end: input.end))
+      }
+    }
+    return gaps
+  }
+}
+
 /// Pure formatting and validation shared by CLI and HTTP timeline providers.
 protocol TimelineOutputSupporting {}
 
@@ -169,48 +199,9 @@ extension TimelineOutputSupporting {
     }
 
     let flexibility = 3.0  // minutes
-    var uncoveredSegments: [(start: Double, end: Double)] = []
-
-    for inputRange in mergedInputRanges {
-      var coveredStart = inputRange.start
-      var safetyCounter = 10000
-      while coveredStart < inputRange.end && safetyCounter > 0 {
-        safetyCounter -= 1
-        if safetyCounter <= 0 { break }
-        var foundCoverage = false
-        for outputRange in outputRanges {
-          if outputRange.start - flexibility <= coveredStart
-            && coveredStart <= outputRange.end + flexibility
-          {
-            coveredStart = outputRange.end
-            foundCoverage = true
-            break
-          }
-        }
-
-        if !foundCoverage {
-          var nextCovered = inputRange.end
-          for outputRange in outputRanges {
-            if outputRange.start > coveredStart && outputRange.start < nextCovered {
-              nextCovered = outputRange.start
-            }
-          }
-          if nextCovered > coveredStart {
-            uncoveredSegments.append((start: coveredStart, end: min(nextCovered, inputRange.end)))
-            coveredStart = nextCovered
-          } else {
-            uncoveredSegments.append((start: coveredStart, end: inputRange.end))
-            break
-          }
-        }
-      }
-      if safetyCounter <= 0 {
-        return (
-          false,
-          "Time coverage validation loop exceeded safety limit - possible infinite loop detected"
-        )
-      }
-    }
+    let uncoveredSegments = TimelineCoverage.uncovered(
+      inputs: mergedInputRanges.map { (start: $0.start, end: $0.end) },
+      outputs: outputRanges.map { (start: $0.start, end: $0.end) })
 
     if !uncoveredSegments.isEmpty {
       var uncoveredDesc: [String] = []

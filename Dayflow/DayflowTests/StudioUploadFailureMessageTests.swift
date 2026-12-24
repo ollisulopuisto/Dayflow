@@ -11,6 +11,7 @@ final class StudioUploadFailureMessageTests: XCTestCase {
       error: URLError(.appTransportSecurityRequiresSecureConnection),
       statusCode: nil,
       endpoint: httpEndpoint)
+    XCTAssertTrue(message.contains("local-network addresses"))
     XCTAssertTrue(message.contains("Tailscale"))
   }
 

@@ -96,6 +96,34 @@ final class TimelineSearchTests: XCTestCase {
   /// carry the PNG, avoiding additional CI jobs, artifacts or retention.
   @MainActor
   func testNativeSearchRenderingCapture() throws {
+    let plain = try renderSearch(cardQuery: "", barQuery: "")
+    let searched = try renderSearch(cardQuery: "foxy cafe", barQuery: "foxy")
+
+    // The search colour must show up on the matches, and only because of the search.
+    XCTAssertGreaterThan(highlightedPixels(in: searched), highlightedPixels(in: plain) + 300)
+
+    let png = try XCTUnwrap(searched.representation(using: .png, properties: [:]))
+    try png.write(to: URL(fileURLWithPath: "/tmp/dayflow-search-native.png"), options: .atomic)
+  }
+
+  /// Pixels close to the colour `TimelineSearch.highlighted` puts behind a match.
+  private func highlightedPixels(in bitmap: NSBitmapImageRep) -> Int {
+    var count = 0
+    for y in 0..<bitmap.pixelsHigh {
+      for x in 0..<bitmap.pixelsWide {
+        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+        if abs(color.redComponent - 1) < 0.08, abs(color.greenComponent - 0.80) < 0.08,
+          abs(color.blueComponent - 0.32) < 0.12
+        {
+          count += 1
+        }
+      }
+    }
+    return count
+  }
+
+  @MainActor
+  private func renderSearch(cardQuery: String, barQuery: String) throws -> NSBitmapImageRep {
     let fixture = activity(id: "search-fixture", start: Date(timeIntervalSince1970: 1_800_000_000),
       end: Date(timeIntervalSince1970: 1_800_001_800), title: "Planning with Foxy Bear",
       summary: "Edited **Foxy Bear** notes at Café Regatta. Text stays selectable.",
@@ -104,12 +132,12 @@ final class TimelineSearchTests: XCTestCase {
       secondsByCategory: ["work": 70, "personal": 30],
       matchingSecondsByCategory: ["work": 25], firstMatchingIDByCategory: ["work": fixture.id])
     let root = VStack(spacing: 16) {
-      ActivityCard(activity: fixture, searchQuery: "foxy cafe")
+      ActivityCard(activity: fixture, searchQuery: cardQuery)
         .environmentObject(AppState.shared)
         .environmentObject(CategoryStore())
         .environmentObject(RetryCoordinator())
         .frame(height: 460)
-      MonthCategorySearchBar(summary: summary, searchQuery: "foxy",
+      MonthCategorySearchBar(summary: summary, searchQuery: barQuery,
         colorForKey: { $0 == "work" ? .orange : .blue }, onSelectMatch: { _ in }, onSelectDay: {})
         .frame(width: 360)
     }
@@ -128,10 +156,8 @@ final class TimelineSearchTests: XCTestCase {
     host.displayIfNeeded()
     let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
     host.cacheDisplay(in: host.bounds, to: bitmap)
-    let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-    XCTAssertGreaterThan(png.count, 1000)
-    try png.write(to: URL(fileURLWithPath: "/tmp/dayflow-search-native.png"), options: .atomic)
     window.close()
+    return bitmap
   }
 
   private func activity(id: String, start: Date, end: Date, title: String, summary: String = "", detailedSummary: String = "") -> TimelineActivity {

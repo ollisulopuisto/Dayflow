@@ -109,7 +109,8 @@ final class MonthTimelineSummaryTests: XCTestCase {
   }
 
   func testCross4AMMatchRemainsNavigableOnBothDays() {
-    let midnight = Calendar.current.startOfDay(for: Date())
+    // A fixed day: on a clock-change day 3:30 can be missing or come twice.
+    let midnight = Calendar.current.date(from: DateComponents(year: 2026, month: 6, day: 10))!
     let start = Calendar.current.date(bySettingHour: 3, minute: 30, second: 0, of: midnight)!
     let end = Calendar.current.date(bySettingHour: 4, minute: 30, second: 0, of: midnight)!
     var crossDay = makeActivity(start: start, end: end)
@@ -134,7 +135,7 @@ final class MonthTimelineSummaryTests: XCTestCase {
   }
 
   func testCross4AMCategoryTieKeepsOriginalCategoryPrecedence() {
-    let midnight = Calendar.current.startOfDay(for: Date())
+    let midnight = Calendar.current.date(from: DateComponents(year: 2026, month: 6, day: 10))!
     let four = Calendar.current.date(bySettingHour: 4, minute: 0, second: 0, of: midnight)!
     let carryover = makeActivity(start: four.addingTimeInterval(-1800),
       end: four.addingTimeInterval(3600), category: "Zulu").withTitle("Foxy")
