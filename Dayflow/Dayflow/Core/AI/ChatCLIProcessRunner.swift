@@ -369,6 +369,12 @@ struct ChatCLIProcessRunner {
       .contains(flag)
   }
 
+  /// Dayflow only ever asks Codex to read. Without this an older Codex takes the sandbox from the
+  /// user's own config, which may allow writing. `codex exec resume` has no `-s`, so it's a `-c`.
+  private static let codexReadOnlySandbox = [
+    "-c", LoginShellRunner.shellEscape("sandbox_mode=read-only"),
+  ]
+
   /// Builds `codex exec` arguments for a non-streaming run. Pure function so tests can inspect
   /// flags directly without spawning a subprocess.
   static func buildCodexCommandParts(
@@ -409,6 +415,8 @@ struct ChatCLIProcessRunner {
     }
     if let sandbox = options?.sandbox, !sandbox.isEmpty {
       cmdParts.append(contentsOf: ["-s", LoginShellRunner.shellEscape(sandbox)])
+    } else {
+      cmdParts.append(contentsOf: codexReadOnlySandbox)
     }
     if let schemaPath = options?.outputSchemaPath, !schemaPath.isEmpty, supportsOutputSchema {
       cmdParts.append(contentsOf: ["--output-schema", LoginShellRunner.shellEscape(schemaPath)])
@@ -797,6 +805,7 @@ struct ChatCLIProcessRunner {
       if let effort = reasoningEffort {
         cmdParts.append(contentsOf: ["-c", LoginShellRunner.shellEscape("model_reasoning_effort=\(effort)")])
       }
+      cmdParts.append(contentsOf: Self.codexReadOnlySandbox)
       for override in codexConfigOverrides {
         cmdParts.append(contentsOf: ["-c", LoginShellRunner.shellEscape(override)])
       }

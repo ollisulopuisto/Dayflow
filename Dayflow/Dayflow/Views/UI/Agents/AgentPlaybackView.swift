@@ -482,8 +482,6 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
     properties["failure_category"] = category.rawValue
     properties["will_try_fallback"] =
       !isFallback && hasCachedPinnedVersion
-    properties["error_message"] = message
-    properties["process_output"] = output
     if launchStartedAt != nil {
       properties["outcome"] = "failure"
       AnalyticsService.shared.capture("agentplayback_launch_completed", properties)
@@ -567,8 +565,6 @@ final class AgentPlaybackHost: NSObject, ObservableObject, WKNavigationDelegate,
     return [
       "error_domain": error.domain,
       "error_code": error.code,
-      "error_details": String(reflecting: error),
-      "error_user_info": String(describing: error.userInfo),
     ]
   }
 

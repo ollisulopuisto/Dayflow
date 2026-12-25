@@ -41,8 +41,8 @@ final class ShellEnvironment: @unchecked Sendable {
 
   static let shared = ShellEnvironment()
 
-  /// Variables printed in the support debug log. Every one is a path, a locale or a socket;
-  /// other variables can hold secrets, so the log only counts them.
+  /// The only variables whose names may be reported. Every one is a path, a locale or a socket;
+  /// other variables can hold secrets.
   static let diagnosticNames = [
     "PATH",
     "LANG",

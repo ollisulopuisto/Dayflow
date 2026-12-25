@@ -116,6 +116,12 @@ final class AgentBridgeServer {
     queue.async {
       defer { close(clientFD) }
 
+      // Connections are served one at a time, so a silent client must not block the rest.
+      var timeout = timeval(tv_sec: 5, tv_usec: 0)
+      let timeoutSize = socklen_t(MemoryLayout<timeval>.size)
+      setsockopt(clientFD, SOL_SOCKET, SO_RCVTIMEO, &timeout, timeoutSize)
+      setsockopt(clientFD, SOL_SOCKET, SO_SNDTIMEO, &timeout, timeoutSize)
+
       // One request line, capped at 1 MB.
       var request = Data()
       var byte: UInt8 = 0

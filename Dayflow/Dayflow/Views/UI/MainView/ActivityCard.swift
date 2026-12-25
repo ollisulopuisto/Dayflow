@@ -434,7 +434,8 @@ struct ActivityCard: View {
       interpretedSyntax: .inlineOnlyPreservingWhitespace
     )
     if let parsed = try? AttributedString(markdown: content, options: options) {
-      return Text(TimelineSearch.highlighted(parsed, query: searchQuery))
+      return Text(
+        TimelineSearch.highlighted(CardLinks.keepingWebLinks(parsed), query: searchQuery))
     }
     return Text(TimelineSearch.highlighted(AttributedString(content), query: searchQuery))
   }
@@ -797,5 +798,20 @@ private actor ActivityCardTimelapseGenerator {
       return nil
     }
     return screenshots[screenshots.count / 2]
+  }
+}
+
+/// A model writes the card text, so a link in it may only open a web page, never a file or
+/// another app.
+enum CardLinks {
+  static func keepingWebLinks(_ text: AttributedString) -> AttributedString {
+    var result = text
+    for run in text.runs {
+      guard let link = run.link else { continue }
+      let scheme = link.scheme?.lowercased()
+      if scheme == "http" || scheme == "https" { continue }
+      result[run.range].link = nil
+    }
+    return result
   }
 }

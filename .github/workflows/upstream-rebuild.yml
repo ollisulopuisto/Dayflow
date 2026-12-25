@@ -3,6 +3,9 @@ name: Rebuild on upstream release
 # Once a day, check upstream (JerryZLiu/Dayflow) for a new release. If there is one that this
 # fork has not built yet, merge that release in CI, build it, publish the merged source on a durable
 # ref, and publish the app as a GitHub release.
+#
+# Building runs upstream code nobody here has read yet, so the build job can only read this
+# repository. The publish job can write, but it never runs anything from upstream.
 
 on:
   schedule:
@@ -10,16 +13,23 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  rebuild:
+  build:
     runs-on: macos-26
+    outputs:
+      tag: ${{ steps.upstream.outputs.tag }}
+      upstream_commit: ${{ steps.merge.outputs.upstream_commit }}
+      base: ${{ steps.merge.outputs.base }}
+      tree: ${{ steps.merge.outputs.tree }}
+      skip: ${{ steps.upstream.outputs.skip }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Find the latest upstream release
         id: upstream
@@ -27,6 +37,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$(gh api repos/JerryZLiu/Dayflow/releases/latest --jq .tag_name)
+          if ! printf '%s' "$tag" | grep -Eqx '[A-Za-z0-9][A-Za-z0-9._-]*'; then
+            echo "::error::Unexpected upstream tag name."
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if gh release view "fork-$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "already built: fork-$tag"
@@ -36,13 +50,16 @@ jobs:
           fi
 
       - name: Merge upstream release
+        id: merge
         if: steps.upstream.outputs.skip == 'false'
         env:
           TAG: ${{ steps.upstream.outputs.tag }}
         run: |
           git config user.name "dayflow-fork-ci"
           git config user.email "ci@users.noreply.github.com"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           git fetch --no-tags https://github.com/JerryZLiu/Dayflow.git "refs/tags/$TAG:refs/tags/upstream-$TAG"
+          echo "upstream_commit=$(git rev-parse "upstream-$TAG^{commit}")" >> "$GITHUB_OUTPUT"
           if ! git merge --no-edit "upstream-$TAG"; then
             git merge --abort
             echo "::error::Upstream $TAG conflicts with the fork's changes; merge it by hand."
@@ -53,6 +70,7 @@ jobs:
             echo "::error::Upstream's update feed is back in Info.plist; refusing to build."
             exit 1
           fi
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
 
       - name: Build Dayflow
         if: steps.upstream.outputs.skip == 'false'
@@ -65,26 +83,55 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
           build
 
-      - name: Publish built source ref
-        id: source
+      - name: Package
         if: steps.upstream.outputs.skip == 'false'
-        env:
-          TAG: ${{ steps.upstream.outputs.tag }}
-        run: |
-          source_ref="upstream-builds/fork-$TAG"
-          git push origin "HEAD:refs/heads/$source_ref"
-          echo "ref=$source_ref" >> "$GITHUB_OUTPUT"
+        run: ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/Dayflow.app Dayflow-macos.zip
 
-      - name: Package and publish
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.upstream.outputs.skip == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.upstream.outputs.tag }}
-          SOURCE_REF: ${{ steps.source.outputs.ref }}
+        with:
+          name: Dayflow-macos
+          path: Dayflow-macos.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: needs.build.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      BASE: ${{ needs.build.outputs.base }}
+      UPSTREAM_COMMIT: ${{ needs.build.outputs.upstream_commit }}
+      TREE: ${{ needs.build.outputs.tree }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.build.outputs.base }}
+          fetch-depth: 0
+
+      - name: Publish built source ref
         run: |
-          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/Dayflow.app Dayflow-macos.zip
-          gh release create "fork-$TAG" Dayflow-macos.zip \
+          git config user.name "dayflow-fork-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git fetch --no-tags https://github.com/JerryZLiu/Dayflow.git "refs/tags/$TAG:refs/tags/upstream-$TAG"
+          git merge --no-edit "$UPSTREAM_COMMIT"
+          # The same merge again, so the published source is what was built.
+          if [ "$(git rev-parse 'HEAD^{tree}')" != "$TREE" ]; then
+            echo "::error::The merged source differs from what was built."
+            exit 1
+          fi
+          git push origin "HEAD:refs/heads/upstream-builds/fork-$TAG"
+
+      - name: Publish the app
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Dayflow-macos --dir app
+          gh release create "fork-$TAG" app/Dayflow-macos.zip \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$SOURCE_REF" \
+            --target "upstream-builds/fork-$TAG" \
             --title "Dayflow fork built from upstream $TAG" \
-            --notes "Upstream $TAG merged into main; durable source ref $SOURCE_REF (commit $(git rev-parse --short HEAD)). Unsigned build."
+            --notes "Upstream $TAG merged into main; durable source ref upstream-builds/fork-$TAG (commit $(git rev-parse --short HEAD)). Unsigned build."

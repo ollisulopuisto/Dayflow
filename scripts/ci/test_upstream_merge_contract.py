@@ -124,6 +124,19 @@ class UpstreamMergeContractTests(unittest.TestCase):
             for action in re.findall(r'uses:\s*(\S+)', path.read_text()):
                 self.assertRegex(action, r'@[0-9a-f]{40}$', f'{path.name}: pin {action} to a commit')
         self.assertNotIn('contents: write', (workflows / 'build-macos.yml').read_text())
+        rebuild = (workflows / 'upstream-rebuild.yml').read_text()
+        build_job, publish_job = rebuild.split('\n  publish:\n')
+        self.assertIn('xcodebuild', build_job)
+        self.assertNotIn('contents: write', build_job)
+        self.assertNotIn('xcodebuild', publish_job)
+        # Pictures and icons named by a model must not load by themselves.
+        for path in app.rglob('*.swift'):
+            source = path.read_text()
+            views = len(re.findall(r'^\s*Markdown\(', source, re.MULTILINE))
+            for provider in ('.markdownImageProvider(', '.markdownInlineImageProvider('):
+                self.assertEqual(source.count(provider), views, f'{path.name}: {provider}')
+        icons = (app / 'Core/Net/FaviconService.swift').read_text()
+        self.assertNotIn('/favicon.ico', icons)
 
     def test_flow_media_stays_out(self):
         """The fork has no Flow, and its videos and pictures added 60 MB to every download."""

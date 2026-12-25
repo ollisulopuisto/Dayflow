@@ -17,6 +17,7 @@ enum LLMURLSession {
     config.requestCachePolicy = .reloadIgnoringLocalCacheData
     config.httpCookieStorage = nil
     config.httpShouldSetCookies = false
+    config.enforceNetworkScope()
     return URLSession(configuration: config)
   }()
 

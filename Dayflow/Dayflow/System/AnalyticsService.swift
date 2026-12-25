@@ -492,7 +492,6 @@ final class AnalyticsService {
     let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
     let os = ProcessInfo.processInfo.operatingSystemVersion
     let osVersion = "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
-    let device = Host.current().localizedName ?? "Mac"
     let locale = Locale.current.identifier
     let tz = TimeZone.current.identifier
 
@@ -500,7 +499,6 @@ final class AnalyticsService {
       "app_version": version,
       "build_number": build,
       "os_version": osVersion,
-      "device_model": device,
       "locale": locale,
       // Locale.current reflects the app's supported localization, so it cannot
       // tell us which languages users would prefer us to support next.

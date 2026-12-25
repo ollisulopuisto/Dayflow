@@ -795,10 +795,31 @@ class AuthTests(unittest.TestCase):
         self.assertTrue(self.server.token_matches("Bearer s3cret-token\n"))
         self.assertTrue(self.server.token_matches("Bearer  s3cret-token "))
 
+    def test_server_refuses_to_start_with_no_token_or_the_templates(self) -> None:
+        template = (Path(__file__).parent / "com.dayflow.studio-queue.plist.template").read_text()
+        self.assertIn(self.server.PLACEHOLDER_TOKEN, template)
+        self.assertIsNotNone(self.server.token_problem(""))
+        self.assertIsNotNone(self.server.token_problem(self.server.PLACEHOLDER_TOKEN))
+        self.assertIsNone(self.server.token_problem("s3cret-token"))
+
     def test_wrong_or_missing_token_is_rejected(self) -> None:
         self.assertFalse(self.server.token_matches("Bearer wrong"))
         self.assertFalse(self.server.token_matches("s3cret-token"))
         self.assertFalse(self.server.token_matches(None))
+
+
+class FailedJobTests(unittest.TestCase):
+    def test_failed_jobs_and_their_screenshots_go_after_a_week(self) -> None:
+        server = load_server()
+        for name in ("old", "new"):
+            running = server.RUNNING / f"{name}.json"
+            server.write_json(running, make_job(name))
+            server.fail_job(running, make_job(name), "broken")
+        old = server.FAILED / "old.json"
+        eight_days_ago = old.stat().st_mtime - 8 * 24 * 3600
+        os.utime(old, (eight_days_ago, eight_days_ago))
+        server.expire_failed()
+        self.assertEqual([path.name for path in server.FAILED.iterdir()], ["new.json"])
 
 
 class SyncFallbackTests(unittest.TestCase):

@@ -19,7 +19,25 @@ struct ChatMarkdownContentView: View {
   var body: some View {
     Markdown(content)
       .markdownTheme(.dayflowChat(theme))
+      .markdownImageProvider(ChatImagePlaceholder())
+      .markdownInlineImageProvider(ChatInlineImagePlaceholder())
       .textSelection(.enabled)
+  }
+}
+
+// MARK: - Pictures
+
+/// Shows which site a picture in a reply comes from, without loading it. Loading needs no click,
+/// so text on screen that steers the model could send private text out in the picture's address.
+private struct ChatImagePlaceholder: ImageProvider {
+  func makeImage(url: URL?) -> some View {
+    Label(url?.host ?? "", systemImage: "photo")
+  }
+}
+
+private struct ChatInlineImagePlaceholder: InlineImageProvider {
+  func image(with url: URL, label: String) async throws -> Image {
+    Image(systemName: "photo")
   }
 }
 

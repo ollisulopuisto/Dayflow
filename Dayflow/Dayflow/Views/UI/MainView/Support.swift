@@ -2,7 +2,7 @@ import OSLog
 import SwiftUI
 
 // MARK: - Cached DateFormatters (creating DateFormatters is expensive due to ICU initialization)
-// These are internal (not private) so they can be shared with DateNavigationControls
+// These are internal (not private) so the extensions can share them
 
 let cachedTodayDisplayFormatter: DateFormatter = {
   let formatter = DateFormatter()

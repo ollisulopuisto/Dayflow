@@ -489,7 +489,7 @@ extension StorageManager {
         try Row.fetchAll(
           db,
           sql: """
-                SELECT file_path
+                SELECT DISTINCT file_path
                 FROM screenshots
                 WHERE is_deleted = 0
             """
