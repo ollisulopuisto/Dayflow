@@ -192,9 +192,8 @@ struct SettingsView: View {
   }
 
   private var sidebarFooter: some View {
-    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-    return VStack(alignment: .leading, spacing: 8) {
-      Text("Dayflow v\(version)")
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Dayflow v\(AppVersion.current)")
         .font(.custom("Figtree", size: 11))
         .foregroundColor(SettingsStyle.meta)
 

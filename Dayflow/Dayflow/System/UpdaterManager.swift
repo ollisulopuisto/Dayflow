@@ -27,7 +27,7 @@ final class UpdaterManager: NSObject, ObservableObject {
     SPUStandardUpdaterController(
       startingUpdater: false,
       updaterDelegate: self,
-      userDriverDelegate: nil)
+      userDriverDelegate: self)
   }()
 
   // Simple state for Settings UI
@@ -109,6 +109,12 @@ final class UpdaterManager: NSObject, ObservableObject {
         updater.checkForUpdatesInBackground()
       }
     #endif
+  }
+}
+
+extension UpdaterManager: SPUStandardUserDriverDelegate {
+  nonisolated func standardUserDriverRequestsVersionDisplayer() -> (any SUVersionDisplay)? {
+    BuildVersionDisplay()
   }
 }
 
@@ -247,7 +253,8 @@ extension UpdaterManager: SPUUpdaterDelegate {
   nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
     Task { @MainActor in
       self.updateAvailable = true
-      self.latestVersionString = item.displayVersionString
+      self.latestVersionString = AppVersion.text(
+        version: item.displayVersionString, build: item.versionString)
       self.statusText = "Update available: v\(self.latestVersionString ?? "?")"
       self.isChecking = false
       AppDelegate.allowTermination = false
