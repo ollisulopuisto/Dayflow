@@ -6,23 +6,14 @@ import Foundation
 /// If you add UI‑touching methods later, isolate **those** individually.
 protocol StorageManaging: Sendable {
   // Recording‑chunk lifecycle
-  func nextFileURL() -> URL
-  func registerChunk(url: URL)
-  func markChunkCompleted(url: URL)
-  func markChunkFailed(url: URL)
 
   // Fetch unprocessed (completed + not yet batched) chunks
-  func fetchUnprocessedChunks(olderThan oldestAllowed: Int) -> [RecordingChunk]
-  func fetchChunksInTimeRange(startTs: Int, endTs: Int) -> [RecordingChunk]
 
   // Analysis‑batch management
-  func saveBatch(startTs: Int, endTs: Int, chunkIds: [Int64]) -> Int64?
   func updateBatchStatus(batchId: Int64, status: String)
   func markBatchFailed(batchId: Int64, reason: String)
 
   // Record details about all LLM calls for a batch
-  func updateBatchLLMMetadata(batchId: Int64, calls: [LLMCall])
-  func fetchBatchLLMMetadata(batchId: Int64) -> [LLMCall]
 
   // Timeline‑cards
   func saveTimelineCardShell(batchId: Int64, card: TimelineCardShell) -> Int64?
@@ -42,10 +33,8 @@ protocol StorageManaging: Sendable {
   func fetchTimelineCards(fromDay firstDay: String, throughDay lastDay: String) -> [TimelineCard]
   func fetchTimelineCardsByTimeRange(from: Date, to: Date) -> [TimelineCard]
   func fetchTotalMinutesTracked(from: Date, to: Date) -> Double
-  func fetchTotalMinutesTrackedForWeek(containing date: Date) -> Double
   func replaceTimelineCardsInRange(from: Date, to: Date, with: [TimelineCardShell], batchId: Int64)
     -> (insertedIds: [Int64], deletedVideoPaths: [String])
-  func fetchRecentTimelineCardsForDebug(limit: Int) -> [TimelineCardDebugEntry]
 
   func updateTimelineCardCategory(cardId: Int64, category: String)
   func updateTimelineCardTitle(cardId: Int64, title: String)
@@ -63,10 +52,6 @@ protocol StorageManaging: Sendable {
   func fetchMostRecentDayGoalPlan(beforeOrOn day: String) -> DayGoalPlan?
   func saveDayGoalPlan(_ plan: DayGoalPlan)
 
-  func fetchRecentLLMCallsForDebug(limit: Int) -> [LLMCallDebugEntry]
-  func fetchRecentAnalysisBatchesForDebug(limit: Int) -> [AnalysisBatchDebugEntry]
-  func fetchLLMCallsForBatches(batchIds: [Int64], limit: Int) -> [LLMCallDebugEntry]
-
   // Note: Transcript storage methods removed in favor of Observations
 
   // NEW: Observations Storage
@@ -76,7 +61,6 @@ protocol StorageManaging: Sendable {
   func fetchObservationsByTimeRange(from: Date, to: Date) -> [Observation]
 
   // Helper for GeminiService – map file paths → timestamps
-  func getTimestampsForVideoFiles(paths: [String]) -> [String: (startTs: Int, endTs: Int)]
 
   // Reprocessing Methods
   func deleteTimelineCards(forDay day: String) -> [String]  // Returns video paths to clean up
@@ -86,13 +70,8 @@ protocol StorageManaging: Sendable {
   func resetBatchStatuses(forBatchIds batchIds: [Int64]) -> [Int64]
   func fetchBatches(forDay day: String) -> [(id: Int64, startTs: Int, endTs: Int, status: String)]
 
-  /// Chunks that belong to one batch, already sorted.
-  func chunksForBatch(_ batchId: Int64) -> [RecordingChunk]
-
   /// All batches, newest first
   func allBatches() -> [(id: Int64, start: Int, end: Int, status: String)]
-  /// Oldest pending batches first, bounded for queue submission.
-  func pendingBatchIDs(limit: Int) -> [Int64]
   /// Ids of batches whose status is exactly `status`, without reading every batch.
   func batchIDs(withStatus status: String) -> [Int64]
   /// One batch by id, without reading every batch.

@@ -631,7 +631,6 @@ final class ProviderSetupState: ObservableObject {
       return claudeCLIReport?.resolvedPath != nil
     }
   }
-
 }
 
 struct SetupStep: Identifiable {
@@ -654,20 +653,6 @@ enum StepContentType {
   case localChoice
   case localModelInstall
   case cliDetection
-
-  var isApiKeyInput: Bool {
-    if case .apiKeyInput = self {
-      return true
-    }
-    return false
-  }
-
-  var informationTitle: String? {
-    if case .information(let title, _) = self {
-      return title
-    }
-    return nil
-  }
 }
 
 extension ProviderSetupState {
@@ -690,15 +675,5 @@ extension ProviderSetupState {
         "default_model": defaultModel,
         "has_api_key": !localAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       ])
-  }
-
-  var localCurlCommand: String {
-    let payload =
-      "{\"model\":\"\(localModelId)\",\"messages\":[{\"role\":\"user\",\"content\":\"Say 'hello' and your model name.\"}],\"max_tokens\":50}"
-    let authHeader = localEngine == .lmstudio ? " -H \"Authorization: Bearer lm-studio\"" : ""
-    let endpoint =
-      LocalEndpointUtilities.chatCompletionsURL(baseURL: localBaseURL)?.absoluteString
-      ?? "\(localBaseURL)/v1/chat/completions"
-    return "curl -s \(endpoint) -H \"Content-Type: application/json\"\(authHeader) -d '\(payload)'"
   }
 }

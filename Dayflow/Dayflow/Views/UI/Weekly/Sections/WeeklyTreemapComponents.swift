@@ -13,7 +13,6 @@ struct WeeklyTreemapCategoryCard: View {
     static let headerHorizontalPadding: CGFloat = 10
     static let headerTopPadding: CGFloat = 8
     static let headerBottomPadding: CGFloat = 8
-    static let minimumContentHeight: CGFloat = 36
   }
 
   var body: some View {

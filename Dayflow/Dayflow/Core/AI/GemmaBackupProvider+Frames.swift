@@ -81,8 +81,7 @@ extension GemmaBackupProvider {
       operation: "gemma.describe_frames",
       batchId: batchId,
       temperature: 0.2,
-      maxOutputTokens: 2048,
-      logRequestBody: false
+      maxOutputTokens: 2048
     )
     parts.removeAll()
 
@@ -120,8 +119,7 @@ extension GemmaBackupProvider {
         operation: "gemma.describe_frames",
         batchId: batchId,
         temperature: 0.2,
-        maxOutputTokens: 2048,
-        logRequestBody: false
+        maxOutputTokens: 2048
       )
       parts.removeAll()
 
@@ -185,8 +183,7 @@ extension GemmaBackupProvider {
           operation: "gemma.segment_frames",
           batchId: batchId,
           temperature: 0.2,
-          maxOutputTokens: 2048,
-          logRequestBody: true
+          maxOutputTokens: 2048
         )
 
         let envelope = try parseJSONResponse(SegmentEnvelope.self, from: response)
@@ -353,5 +350,4 @@ extension GemmaBackupProvider {
 
     return observations
   }
-
 }

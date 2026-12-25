@@ -12,17 +12,6 @@ extension OllamaProvider {
     let timestamp: TimeInterval  // Seconds from batch start
   }
 
-  /// True when nothing answered at the local endpoint, which is the only case where
-  /// "Ollama or LM Studio isn't running" is the right thing to tell the user.
-  private static func isConnectionFailure(_ error: Error) -> Bool {
-    let nsError = error as NSError
-    guard nsError.domain == NSURLErrorDomain else { return false }
-    return [
-      NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost, NSURLErrorNetworkConnectionLost,
-      NSURLErrorNotConnectedToInternet,
-    ].contains(nsError.code)
-  }
-
   private func getSimpleFrameDescription(_ frame: FrameData, batchId: Int64?) async throws
     -> String
   {
@@ -330,7 +319,6 @@ extension OllamaProvider {
     videoDuration: TimeInterval,
     batchId: Int64?
   ) async throws -> [Observation] {
-
     var formattedDescriptions = ""
     for frame in frameDescriptions {
       let minutes = Int(frame.timestamp) / 60
@@ -435,7 +423,6 @@ extension OllamaProvider {
         prompt =
           basePrompt + """
 
-
             PREVIOUS ATTEMPT FAILED — Your segments only covered \(coveragePercent)% of the \(durationString) video.
             Merge adjacent snapshots or extend segment boundaries so the segments cover at least 80% of the runtime without inventing events.
             """
@@ -458,7 +445,6 @@ extension OllamaProvider {
 
         prompt =
           basePrompt + """
-
 
             PREVIOUS ATTEMPT FAILED — The response was invalid (error: \(error.localizedDescription)).
             Respond with ONLY the JSON object described above. Ensure it contains a "reasoning" string and a "segments" array with 2-5 items covering at least 80% of the video.

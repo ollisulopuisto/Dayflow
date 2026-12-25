@@ -14,6 +14,14 @@
 
 import Foundation
 
+extension URLSessionConfiguration {
+  /// `URLProtocol.registerClass` reaches `URLSession.shared` only. A session with its own
+  /// configuration needs the block added here, or it ignores the network setting.
+  func enforceNetworkScope() {
+    protocolClasses = [NetworkBlockingURLProtocol.self] + (protocolClasses ?? [])
+  }
+}
+
 final class NetworkBlockingURLProtocol: URLProtocol {
   static let blockedError = URLError(.notConnectedToInternet)
 

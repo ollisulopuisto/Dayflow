@@ -107,28 +107,6 @@ struct TimelineActivity: Identifiable {
     )
   }
 
-  func withVideoSummaryURL(_ newVideoSummaryURL: String?) -> TimelineActivity {
-    TimelineActivity(
-      id: id,
-      recordId: recordId,
-      batchId: batchId,
-      startTime: startTime,
-      endTime: endTime,
-      title: title,
-      summary: summary,
-      detailedSummary: detailedSummary,
-      category: category,
-      subcategory: subcategory,
-      distractions: distractions,
-      videoSummaryURL: newVideoSummaryURL,
-      screenshot: screenshot,
-      appSites: appSites,
-      isBackupGenerated: isBackupGenerated,
-      screenshots: screenshots,
-      isPendingAnalysis: isPendingAnalysis
-    )
-  }
-
   func withStartTime(_ newStartTime: Date) -> TimelineActivity {
     TimelineActivity(
       id: id,

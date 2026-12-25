@@ -7,16 +7,28 @@
 - Builds without a feed (built locally or by the upstream rebuild) grey out Check for Updates… instead of failing.
 
 ### Changed
+- Site icons on timeline cards come only from Google's icon service, and only when Settings allows any network. Dayflow no longer contacts the sites themselves, and only the registered domain is sent, so a few sites on subdomains show their parent's icon.
 - Month view search shows its hits: days with a match get an accent border and the matching time with a magnifying glass, other days fade, and a line above the grid gives the number of matching days or says nothing matched ("Searching…" until the current query's results arrive, so an earlier query's hits never show under a new one). When typing pauses, the matching days pulse once; Reduce Motion keeps the highlight without the pulse.
 - The menu bar follows the Selkeä menu rules (app menu, Edit, View, Go, Recording, Window, Help; there is no File menu because Dayflow has no file commands): View holds the sections and timeline zoom, a new Go menu holds Today and the previous/next day, week or month, and a new Recording menu holds Pause Dayflow (with the pause lengths in a submenu), Resume Dayflow and Open Recordings. The Recording items are disabled, not hidden, when they cannot run. While paused, Pause Dayflow changes the pause length without resuming capture first. Every menu title is translated into all supported languages.
 - View Release Notes appears once, in Help, with Shift-Command-N. Check for Updates… stays in the app menu, and the status-bar menu item now has the same ellipsis.
 - Reset Onboarding… moved from the app menu to Help. It now asks before it quits, with Cancel as the default button for Return and Escape, and Shift-Command-R no longer resets onboarding without warning.
 
 ### Removed
+- Dead code: about 8,000 lines and 45 strings nothing used, and the videos and pictures left over from Flow. The app is about 70 MB smaller.
 - Everything paid: Dayflow Pro and Plus, trials, billing, referral rewards, the Dayflow account and sign-in, and the hosted AI provider and hosted Daily recap that needed them. Settings no longer has an Account tab and onboarding no longer offers a plan. Published builds of this fork never had an address for that service, so nothing that worked is lost. Every remaining feature is free; Claude, ChatGPT, Gemini, OpenAI-compatible endpoints and local models work as before.
 - A saved setup that used Dayflow Pro switches to its backup provider, or to Gemini when there is none. Old Daily recaps stay readable.
 
 ### Security
+- AI prompts and answers are no longer saved in the database. Every call used to store up to 64 KB of each for good, screen text included. The log now says only how a call went, for two weeks, and what was stored before is deleted after launch.
+- Pictures in chat replies show an icon and the site's name instead of loading by themselves. A reply steered by text on screen could have sent private text out in a picture's address.
+- AI requests obey the network setting. They used their own connection, which skipped it. If the setting doesn't cover your provider, Dayflow asks once and comes forward to do so.
+- The Daily brief's to-do run blocks browser and page-fetching connectors, and any connector call that contains a web address.
+- Codex always runs in its read-only sandbox, also when your own Codex settings allow writing.
+- Links in timeline cards open only web pages, not files or other apps.
+- The Mac's name, error text and AgentPlayback's output are no longer part of any analytics event. Builds of this fork have no analytics key, so none were sent.
+- A program that connects to Dayflow's edit socket and stays silent is dropped after five seconds.
+- The Studio queue refuses to start with the template's placeholder token and deletes failed batches, screenshots included, after a week.
+- The daily rebuild on an upstream release builds with read access only; a separate job publishes.
 - Dashboard chat with Claude no longer runs with every permission on the Mac. It can only query the Dayflow database, read-only, through one small script; Claude refuses any other command. Text that was on screen, such as a web page, could otherwise have told the chat to run something. The chat no longer loads your own Claude Code settings.
 - The Agents view runs one checked version of AgentPlayback (1.2.1) instead of whatever is newest on npm.
 - The Daily brief with Claude no longer reads your connected services and opens web pages in the same run. The to-do list reads mail, Slack and agent transcripts but can't open a page; the reading and news sections open pages but see only the timeline cards.
@@ -24,6 +36,7 @@
 - Workflows pin GitHub's actions to exact commits, and the test build can no longer write to the repository.
 
 ### Fixed
+- Finding a recording's screenshots uses a database index instead of reading every row, and cleaning up recordings no longer loads one path per screenshot.
 - Splitting one activity into several cards no longer counts as missing time. The check rejected correct splits, cards ending up to three minutes early and splits across midnight, so Codex, Gemini and OpenAI-compatible providers were asked again or failed for nothing.
 - The first-use consent prompt names OpenRouter, Requesty and SiliconFlow for the addresses their presets use, instead of "your OpenAI-compatible endpoint".
 - The Daily brief no longer tells Codex and Gemini to use a tool only Claude has.

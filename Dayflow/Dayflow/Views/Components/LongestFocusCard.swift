@@ -51,7 +51,6 @@ struct LongestFocusCard: View {
     // Sizing
     static let cardWidth: CGFloat = 322
     static let cardHeight: CGFloat = 185
-    static let cardCornerRadius: CGFloat = 8
     static let blockCornerRadius: CGFloat = 6
     static let dotSize: CGFloat = 4
 

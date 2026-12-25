@@ -92,8 +92,6 @@ final class GeminiAPIHelper {
       operation: "test_connection",
       requestMethod: request.httpMethod,
       requestURL: request.url,
-      requestHeaders: request.allHTTPHeaderFields,
-      requestBody: nil,
       startedAt: Date()
     )
 

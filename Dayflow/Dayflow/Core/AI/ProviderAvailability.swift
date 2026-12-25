@@ -109,12 +109,6 @@ final class ProviderHoldStore: @unchecked Sendable {
     return holds[provider]
   }
 
-  var hasHolds: Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    return !holds.isEmpty
-  }
-
   /// Starts a hold, or pushes the next attempt further out when the provider failed again.
   /// Returns true when the hold is new.
   @discardableResult
@@ -286,6 +280,8 @@ enum ProviderHealthCheck {
     guard let url = URL(string: saved.isEmpty ? "http://localhost:11434" : saved) else {
       return .unknown
     }
+    // A background check must not be what asks for network access.
+    guard NetworkAccessStore.shared.scope.allows(url) else { return .unknown }
     var request = URLRequest(url: url)
     request.timeoutInterval = 3
     do {

@@ -8,7 +8,6 @@ import Security
 
 /// Thread-safe manager for securely storing API keys in macOS Keychain
 final class KeychainManager {
-
   static let shared = KeychainManager()
 
   private let servicePrefix = "com.teleportlabs.dayflow.apikeys"
@@ -141,12 +140,5 @@ final class KeychainManager {
       let status = SecItemDelete(query as CFDictionary)
       return status == errSecSuccess || status == errSecItemNotFound
     }
-  }
-
-  /// Checks if an API key exists in the keychain
-  /// - Parameter provider: The provider identifier
-  /// - Returns: true if the key exists, false otherwise
-  func exists(for provider: String) -> Bool {
-    return retrieve(for: provider) != nil
   }
 }

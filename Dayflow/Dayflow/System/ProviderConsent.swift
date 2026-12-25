@@ -243,8 +243,15 @@ enum ProviderConsentGate {
     try await require(ProviderConsentDescriptors.forCLITool(tool))
   }
 
-  /// No-op for hosts on this Mac or the local network.
+  /// Asks first for network access the current setting doesn't cover, then for consent to send
+  /// to this provider. Hosts on this Mac or the local network need no provider consent.
   static func requireHTTP(_ url: URL?) async throws {
+    if let url {
+      let mayConnect = await NetworkGate.shared.allow(url)
+      guard mayConnect else {
+        throw ProviderConsentError.declined(url.host ?? url.absoluteString)
+      }
+    }
     guard let descriptor = ProviderConsentDescriptors.forHTTPURL(url) else { return }
     try await require(descriptor)
   }

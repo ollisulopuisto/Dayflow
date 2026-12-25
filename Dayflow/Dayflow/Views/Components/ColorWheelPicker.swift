@@ -25,14 +25,6 @@ func hslToHex(_ h: Double, _ s: Double, _ l: Double) -> String {
   return "#\(hex(r))\(hex(g))\(hex(b))"
 }
 
-extension Color {
-  // Keep only HSL helper to avoid redeclaring `init(hex:)` (already defined elsewhere)
-  static func fromHSL(h: Double, s: Double, l: Double) -> Color {
-    let (r, g, b) = hslToRGB(h, s, l)
-    return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
-  }
-}
-
 private func makeColorWheelCGImage(
   size: CGFloat,
   padding: CGFloat,

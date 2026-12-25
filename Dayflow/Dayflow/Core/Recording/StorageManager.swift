@@ -295,12 +295,10 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
       }
     #endif
 
-
     migrate()
     guard directory == nil else { return }
 
     migrateLegacyChunkPathsIfNeeded()
-    truncateOversizedLLMCallBodiesIfNeeded()
     shrinkMemory()
 
     // Launch-time housekeeping runs after the first frame instead of in init, where the
@@ -308,6 +306,7 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
     purgeQ.asyncAfter(deadline: .now() + Self.launchHousekeepingDelay) { [weak self] in
       guard let self else { return }
       self.performIntegrityCheck()
+      self.pruneLLMCallLog()
       self.purgeIfNeeded()
       TimelapseStorageManager.shared.purgeIfNeeded()
     }
@@ -624,6 +623,7 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
                   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
               );
               CREATE INDEX IF NOT EXISTS idx_screenshots_captured_at ON screenshots(captured_at);
+              CREATE INDEX IF NOT EXISTS idx_screenshots_file_path ON screenshots(file_path, is_deleted);
 
               -- Junction table linking batches to screenshots
               CREATE TABLE IF NOT EXISTS batch_screenshots (
@@ -801,5 +801,4 @@ final class StorageManager: StorageManaging, @unchecked Sendable {
       }
     }
   }
-
 }

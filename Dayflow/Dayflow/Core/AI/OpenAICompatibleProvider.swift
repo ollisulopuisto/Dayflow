@@ -137,9 +137,6 @@ final class OpenAICompatibleProvider: ChatGPTTimelinePromptSupporting {
       operation: operation,
       requestMethod: urlRequest.httpMethod,
       requestURL: urlRequest.url,
-      requestHeaders: urlRequest.allHTTPHeaderFields,
-      // Screenshots stay out of the call log.
-      requestBody: operation == "transcribe_screenshots" ? nil : urlRequest.httpBody,
       startedAt: Date()
     )
 

@@ -927,9 +927,11 @@ enum DailyBriefGenerator {
   /// PreToolUse hook that keeps MCP tools read-only. It reads the hook JSON on
   /// stdin, takes the tool's own name (after the last "__"), and splits it into
   /// words. Dayflow's server is allowed except its write tools. Other tools are
-  /// denied when any word is a write verb, allowed when a word is a read verb,
-  /// and denied otherwise. Deny is exit 2 with the reason on stderr; allow prints
-  /// an explicit allow so connector reads don't stall on a permission prompt.
+  /// denied when the server is a browser or page fetcher or the input holds a web
+  /// address (either could carry private text out), or when any word is a write
+  /// verb, allowed when a word is a read verb, and denied otherwise. Deny is exit 2
+  /// with the reason on stderr; allow prints an explicit allow so connector reads
+  /// don't stall on a permission prompt.
   static let readOnlyHookScript = #"""
     #!/bin/sh
     # Dayflow Daily brief: keeps MCP tools (the user's connectors) read-only.
@@ -963,6 +965,25 @@ enum DailyBriefGenerator {
       mcp__dayflow__*)
         allow ;;
     esac
+
+    # A tool that opens an address the model picks could send private text out in it.
+    server=${lower#mcp__}
+    server=${server%%__*}
+    for word in $(printf '%s' "$server" | tr -c 'a-z0-9' ' '); do
+      case "$word" in
+        fetch | browser | browse | playwright | puppeteer | chrome | firecrawl | crawl | \
+        crawler | scrape | scraper | http | curl | web)
+          deny ;;
+      esac
+    done
+    case "$input" in
+      *'"tool_input"'*) ;;
+      *) deny ;;
+    esac
+    arguments=${input#*'"tool_input"'}
+    if printf '%s' "$arguments" | grep -qiE 'https?:[\]?/'; then
+      deny
+    fi
 
     # Other tools: split the name after the last "__" into words,
     # breaking on camelCase and punctuation ("sendMessage" -> "send message").

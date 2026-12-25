@@ -165,8 +165,4 @@ struct DailyWorkflowTimelineWindow: Sendable {
     let durationMinutes = endMinute - startMinute
     return max(1, Int((durationMinutes / DailyGridConfig.slotDurationMinutes).rounded()))
   }
-
-  var hourLabels: [String] {
-    hourTickHours.map(formatAxisHourLabel(fromAbsoluteHour:))
-  }
 }

@@ -25,6 +25,9 @@ RUNNING = ROOT / "running"
 COMPLETE = ROOT / "complete"
 FAILED = ROOT / "failed"
 TOKEN = os.environ.get("DAYFLOW_QUEUE_TOKEN", "")
+PLACEHOLDER_TOKEN = "REPLACE_WITH_RANDOM_SECRET"
+# A failed job still holds its screenshots, so it is kept only long enough to look into.
+FAILED_KEEP_SECONDS = 7 * 24 * 3600
 HOST = os.environ.get("DAYFLOW_QUEUE_HOST", "0.0.0.0")
 PORT = int(os.environ.get("DAYFLOW_QUEUE_PORT", "8765"))
 GPU_URL = os.environ.get("DAYFLOW_GPU_URL", "http://127.0.0.1:8104/v1").rstrip("/")
@@ -469,6 +472,22 @@ def sync_tick() -> None:
         print(f"Processing failed: {error}", flush=True)
 
 
+def expire_failed(now: Optional[float] = None) -> None:
+    cutoff = (time.time() if now is None else now) - FAILED_KEEP_SECONDS
+    for job_file in FAILED.glob("*.json"):
+        try:
+            if job_file.stat().st_mtime < cutoff:
+                job_file.unlink()
+        except FileNotFoundError:
+            continue
+
+
+def token_problem(token: str) -> Optional[str]:
+    if not token or token.strip() == PLACEHOLDER_TOKEN:
+        return "Set DAYFLOW_QUEUE_TOKEN to a long random secret before starting the service"
+    return None
+
+
 def tick(now: Optional[datetime] = None) -> None:
     if not USE_JOBS:
         if may_process({}, now):
@@ -486,6 +505,7 @@ def worker() -> None:
         if not WORKER_LOCK.acquire(blocking=False):
             continue
         try:
+            expire_failed()
             tick()
         except Exception as error:
             print(f"Worker error: {error}", flush=True)
@@ -672,8 +692,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if not TOKEN:
-        raise SystemExit("Set DAYFLOW_QUEUE_TOKEN to a long random secret before starting the service")
+    if problem := token_problem(TOKEN):
+        raise SystemExit(problem)
     threading.Thread(target=worker, daemon=True, name="dayflow-worker").start()
     threading.Thread(target=watchdog, daemon=True, name="dayflow-watchdog").start()
     print(f"Dayflow queue listening on {HOST}:{PORT}; GPU endpoint {GPU_URL}; hours {WINDOW_START}-{WINDOW_END} {TIMEZONE}", flush=True)

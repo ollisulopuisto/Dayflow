@@ -17,6 +17,7 @@ final class FaviconService {
     config.requestCachePolicy = .reloadIgnoringLocalCacheData
     config.httpCookieStorage = nil
     config.httpShouldSetCookies = false
+    config.enforceNetworkScope()
     return URLSession(configuration: config)
   }()
   private let hostAliases: [String: String] = [
@@ -226,92 +227,92 @@ final class FaviconService {
   }
 
   private func fetchHost(_ host: String) async -> NSImage? {
-    let resolvedHost = resolvedHostAlias(for: host)
+    guard let domain = Self.iconDomain(for: resolvedHostAlias(for: host)) else { return nil }
 
     // Pattern matching already done in fetchFavicon() — go straight to cache/network
-    let key = resolvedHost as NSString
+    let key = domain as NSString
     if let cached = cache.object(forKey: key) {
       return cached
     }
+    guard let url = Self.iconURL(forDomain: domain, scope: NetworkAccessStore.shared.scope) else {
+      return nil
+    }
 
-    // Deduplicate concurrent requests for the same host
-    if let existing = existingTask(for: resolvedHost) {
-      if let img = await existing.value {
-        cache.setObject(img, forKey: key)
-      }
+    // Deduplicate concurrent requests for the same domain
+    if let existing = existingTask(for: domain) {
       return await existing.value
     }
 
-    // Create a new task for this host and store it in-flight
     let task = Task<NSImage?, Never> { [weak self] in
       guard let self = self else { return nil }
-      defer { self.removeTask(for: resolvedHost) }
-
-      // Race Google S2 with direct site favicon (slight head-start to S2)
-      let siteURL = self.buildSiteFaviconURL(for: resolvedHost)
-      let s2URL = self.buildS2URL(for: resolvedHost)
-
-      let result = await withTaskGroup(of: NSImage?.self) { group -> NSImage? in
-        // Aggregator fetch first (preferred default)
-        group.addTask { [s2URL] in
-          await self.requestURL(s2URL)
-        }
-        // Direct site fetch with a small delay
-        group.addTask { [siteURL] in
-          // 150ms head-start for S2
-          try? await Task.sleep(nanoseconds: 150_000_000)
-          return await self.requestURL(siteURL)
-        }
-
-        for await img in group {
-          if let img {
-            group.cancelAll()
-            return img
-          }
-        }
-        return nil
-      }
-
+      defer { self.removeTask(for: domain) }
+      let result = await self.requestURL(url)
       if let result {
         self.cache.setObject(result, forKey: key)
-      } else {
-        // Both S2 and direct fetch failed — log to PostHog for visibility
-        AnalyticsService.shared.capture("favicon_fetch_failed", ["host": resolvedHost])
       }
       return result
     }
 
-    storeTask(task, for: resolvedHost)
+    storeTask(task, for: domain)
     return await task.value
   }
 
-  private func resolvedHostAlias(for host: String) -> String {
-    hostAliases[host.lowercased()] ?? host
+  /// Companies whose apps have their own icons on subdomains, such as docs.google.com.
+  private static let domainsWithAppIcons: Set<String> = [
+    "google.com", "microsoft.com", "office.com", "live.com", "apple.com", "yahoo.com",
+    "adobe.com", "amazon.com",
+  ]
+  private static let secondLevelSuffixes: Set<String> = [
+    "co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go",
+  ]
+
+  /// The public domain to ask an icon for, or nil when there is none to ask.
+  ///
+  /// The model picks the host from what was on screen, so a subdomain can hold private text or
+  /// name an internal service. Only the registered domain leaves the Mac.
+  static func iconDomain(for host: String) -> String? {
+    let labels = host.lowercased().split(separator: ".", omittingEmptySubsequences: false)
+      .map(String.init)
+    let isPlainName = labels.allSatisfy { label in
+      label.range(of: "^[a-z0-9-]{1,63}$", options: .regularExpression) != nil
+    }
+    guard isPlainName, labels.count >= 2, let topLevel = labels.last,
+      topLevel.range(of: "^[a-z][a-z0-9-]+$", options: .regularExpression) != nil,
+      let url = URL(string: "https://" + labels.joined(separator: ".")),
+      NetworkAccessScope.required(for: url) == .anyNetwork
+    else { return nil }
+
+    var count = 2
+    if labels.count >= 3 {
+      let hasCountrySuffix =
+        topLevel.count == 2 && secondLevelSuffixes.contains(labels[labels.count - 2])
+      let hasAppIcons = domainsWithAppIcons.contains(labels.suffix(2).joined(separator: "."))
+      if hasCountrySuffix || hasAppIcons { count = 3 }
+    }
+    return labels.suffix(count).joined(separator: ".")
   }
 
-  private func buildS2URL(for host: String) -> URL? {
+  /// Icons come from Google's icon service, never from the site itself, and only when Dayflow
+  /// may use the internet. An icon is not worth asking for that permission.
+  static func iconURL(forDomain domain: String, scope: NetworkAccessScope) -> URL? {
     var comps = URLComponents()
     comps.scheme = "https"
     comps.host = "www.google.com"
     comps.path = "/s2/favicons"
     comps.queryItems = [
       // Use domain to avoid requiring scheme; sz kept modest since UI scales to 16
-      URLQueryItem(name: "domain", value: host),
+      URLQueryItem(name: "domain", value: domain),
       URLQueryItem(name: "sz", value: "64"),
     ]
-    return comps.url
+    guard let url = comps.url, scope.allows(url) else { return nil }
+    return url
   }
 
-  private func buildSiteFaviconURL(for host: String) -> URL? {
-    var comps = URLComponents()
-    comps.scheme = "https"
-    comps.host = host
-    comps.path = "/favicon.ico"
-    return comps.url
+  private func resolvedHostAlias(for host: String) -> String {
+    hostAliases[host.lowercased()] ?? host
   }
 
-  private func requestURL(_ url: URL?) async -> NSImage? {
-    guard let url = url else { return nil }
+  private func requestURL(_ url: URL) async -> NSImage? {
     var req = URLRequest(url: url)
     req.timeoutInterval = 4
     req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -348,8 +349,8 @@ final class FaviconService {
   }
 
   private func cachedHostFavicon(_ host: String) -> NSImage? {
-    let resolvedHost = resolvedHostAlias(for: host)
-    return cache.object(forKey: resolvedHost as NSString)
+    guard let domain = Self.iconDomain(for: resolvedHostAlias(for: host)) else { return nil }
+    return cache.object(forKey: domain as NSString)
   }
 
   private func storeTask(_ task: Task<NSImage?, Never>, for host: String) {

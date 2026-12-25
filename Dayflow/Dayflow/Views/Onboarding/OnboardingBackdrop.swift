@@ -125,7 +125,6 @@ enum OnboardingPalette {
   static let prototypeHeading = adaptive(hex("424242"), hex("F0F0F0"))
   static let prototypeText = adaptive(hex("634D42"), hex("D9B8A6"))
   static let selectedBorder = adaptive(hex("FFCCA7"), hex("F3854B", alpha: 0.55))
-  static let signInError = adaptive(hex("B42318"), hex("FF8A80"))
 }
 
 extension Color {

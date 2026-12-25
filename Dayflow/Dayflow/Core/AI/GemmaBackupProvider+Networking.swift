@@ -16,8 +16,7 @@ extension GemmaBackupProvider {
     operation: String,
     batchId: Int64?,
     temperature: Double,
-    maxOutputTokens: Int,
-    logRequestBody: Bool
+    maxOutputTokens: Int
   ) async throws -> String {
     let callGroupId = UUID().uuidString
     var attempt = 1
@@ -25,7 +24,7 @@ extension GemmaBackupProvider {
       do {
         return try await sendGenerateContent(
           parts: parts, operation: operation, batchId: batchId, temperature: temperature,
-          maxOutputTokens: maxOutputTokens, logRequestBody: logRequestBody,
+          maxOutputTokens: maxOutputTokens,
           callGroupId: callGroupId, attempt: attempt)
       } catch {
         guard Self.isTemporaryFailure(error), attempt <= Self.retryDelays.count else {
@@ -67,7 +66,6 @@ extension GemmaBackupProvider {
     batchId: Int64?,
     temperature: Double,
     maxOutputTokens: Int,
-    logRequestBody: Bool,
     callGroupId: String,
     attempt: Int
   ) async throws -> String {
@@ -87,8 +85,6 @@ extension GemmaBackupProvider {
     ]
 
     let requestStart = Date()
-    let logBody: Data? =
-      logRequestBody ? (try? JSONSerialization.data(withJSONObject: requestBody)) : nil
 
     let ctx = LLMCallContext(
       batchId: batchId,
@@ -99,8 +95,6 @@ extension GemmaBackupProvider {
       operation: operation,
       requestMethod: request.httpMethod,
       requestURL: request.url,
-      requestHeaders: request.allHTTPHeaderFields,
-      requestBody: logBody,
       startedAt: requestStart
     )
 

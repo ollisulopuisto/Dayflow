@@ -5,22 +5,6 @@ import Sentry
 extension StorageManager {
   // MARK: - Daily Standup Methods
 
-  /// Locale-safe standup day key in YYYY-MM-DD format.
-  /// Uses Gregorian calendar + POSIX locale to avoid locale/calendar-induced drift.
-  func dailyStandupDayKey(for date: Date = Date(), timeZone: TimeZone = .autoupdatingCurrent)
-    -> String
-  {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = timeZone
-
-    let formatter = DateFormatter()
-    formatter.calendar = calendar
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = timeZone
-    formatter.dateFormat = "yyyy-MM-dd"
-    return formatter.string(from: date)
-  }
-
   func fetchDailyStandup(forDay standupDay: String) -> DailyStandupEntry? {
     return try? timedRead("fetchDailyStandup(forDay:\(standupDay))") { db in
       guard
@@ -43,23 +27,6 @@ extension StorageManager {
       )
     }
   }
-
-  /// Returns the maximum standup_day currently stored, or nil when no standups exist.
-  /// Uses standup_day ordering (yyyy-MM-dd), not updated_at, to avoid old-day regenerations
-  /// affecting the scheduler anchor.
-  func fetchLatestDailyStandupDay() -> String? {
-    return try? timedRead("fetchLatestDailyStandupDay") { db in
-      try String.fetchOne(
-        db,
-        sql: """
-              SELECT standup_day
-              FROM daily_standup_entries
-              ORDER BY standup_day DESC
-              LIMIT 1
-          """)
-    }
-  }
-
 
   func fetchAllDailyStandups(excludingDay: String? = nil) -> [DailyStandupEntry] {
     return
@@ -107,5 +74,4 @@ extension StorageManager {
           """, arguments: [standupDay, payloadJSON])
     }
   }
-
 }

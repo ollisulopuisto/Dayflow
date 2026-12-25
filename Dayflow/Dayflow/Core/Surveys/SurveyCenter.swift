@@ -40,8 +40,6 @@ final class SurveyCenter: ObservableObject {
   /// From the last check, so recording an event doesn't hit the database.
   private var lastActivity: SurveyActivitySummary?
 
-  var isShowingSurvey: Bool { activeSurvey != nil }
-
   static var lastShownAt: Date? {
     UserDefaults.standard.object(forKey: lastShownAtKey) as? Date
   }

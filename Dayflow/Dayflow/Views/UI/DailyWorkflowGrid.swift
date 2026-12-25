@@ -344,7 +344,6 @@ struct DailyWorkflowGrid: View {
     hoverClearTask?.cancel()
     hoverClearTask = nil
   }
-
 }
 
 // MARK: - Shared tooltip builders and grid helpers
@@ -423,97 +422,5 @@ struct DailyWorkflowTooltip: View {
         .shadow(color: Color.black.opacity(0.12), radius: 2, x: 0, y: 2)
     )
     .allowsHitTesting(false)
-  }
-}
-
-struct DailyStatChip: View {
-  let title: String
-  let value: String
-  let scale: CGFloat
-
-  var body: some View {
-    HStack(spacing: 4) {
-      Text(title)
-        .font(.custom("Figtree-Regular", size: 10 * scale))
-        .foregroundStyle(Color(hex: "5D5651"))
-      Text(value)
-        .font(.custom("Figtree-SemiBold", size: 10 * scale))
-        .foregroundStyle(Color(hex: "D77A43"))
-    }
-    .padding(.horizontal, 12 * scale)
-    .padding(.vertical, 6 * scale)
-    .background(
-      Capsule(style: .continuous)
-        .fill(Color(hex: "F7F3F0"))
-    )
-    .overlay(
-      Capsule(style: .continuous)
-        .stroke(Color(hex: "DDD6CF"), lineWidth: max(0.6, 0.8 * scale))
-    )
-  }
-}
-
-struct DailyModeToggle: View {
-  enum ActiveMode {
-    case highlights
-    case details
-  }
-
-  let activeMode: ActiveMode
-  let scale: CGFloat
-
-  private var cornerRadius: CGFloat { 8 * scale }
-  private var borderWidth: CGFloat { max(0.7, 1 * scale) }
-  private var borderColor: Color { Color(hex: "C7C2C0") }
-
-  var body: some View {
-    HStack(spacing: 0) {
-      segment(
-        text: String(localized: "Highlights"),
-        isActive: activeMode == .highlights,
-        isLeading: true
-      )
-      segment(
-        text: String(localized: "Details"),
-        isActive: activeMode == .details,
-        isLeading: false
-      )
-    }
-    .overlay(
-      RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        .stroke(borderColor, lineWidth: borderWidth)
-    )
-  }
-
-  @ViewBuilder
-  private func segment(text: String, isActive: Bool, isLeading: Bool) -> some View {
-    let fill = isActive ? Color(hex: "FFA767") : Color(hex: "FFFAF7").opacity(0.6)
-
-    Text(text)
-      .font(.custom("Figtree-Regular", size: 14 * scale))
-      .lineLimit(1)
-      .foregroundStyle(isActive ? Color.white : Color(hex: "837870"))
-      .padding(.horizontal, 12 * scale)
-      .padding(.vertical, 8 * scale)
-      .frame(minHeight: 33 * scale)
-      .background(
-        UnevenRoundedRectangle(
-          cornerRadii: .init(
-            topLeading: isLeading ? cornerRadius : 0,
-            bottomLeading: isLeading ? cornerRadius : 0,
-            bottomTrailing: isLeading ? 0 : cornerRadius,
-            topTrailing: isLeading ? 0 : cornerRadius
-          ),
-          style: .continuous
-        )
-        .fill(fill)
-      )
-      .overlay(alignment: .trailing) {
-        if isLeading {
-          Rectangle()
-            .fill(borderColor)
-            .frame(width: borderWidth)
-        }
-      }
   }
 }

@@ -180,4 +180,20 @@ final class StorageManagerScreenshotsTests: XCTestCase {
     let parsedDate = try XCTUnwrap(formatter.date(from: timestampPart))
     XCTAssertEqual(parsedDate.timeIntervalSinceNow, 0, accuracy: 5)
   }
+
+  /// Both run on every finished recording segment and hourly cleanup, on a table with a row
+  /// per screenshot.
+  func testSegmentLookupsUseAnIndex() throws {
+    for sql in [
+      "SELECT COUNT(*) FROM screenshots WHERE file_path = 'a'",
+      "UPDATE screenshots SET file_size = 1 WHERE file_path = 'a'",
+      "SELECT DISTINCT file_path FROM screenshots WHERE is_deleted = 0",
+    ] {
+      let plan = try store.db.read { db -> String in
+        let rows = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN " + sql)
+        return rows.map { row -> String in row["detail"] }.joined(separator: "; ")
+      }
+      XCTAssertTrue(plan.contains("idx_screenshots_file_path"), "\(sql): \(plan)")
+    }
+  }
 }

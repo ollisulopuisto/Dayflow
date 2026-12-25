@@ -2,7 +2,7 @@ import OSLog
 import SwiftUI
 
 // MARK: - Cached DateFormatters (creating DateFormatters is expensive due to ICU initialization)
-// These are internal (not private) so they can be shared with DateNavigationControls
+// These are internal (not private) so the extensions can share them
 
 let cachedTodayDisplayFormatter: DateFormatter = {
   let formatter = DateFormatter()
@@ -127,10 +127,6 @@ extension MainView {
     case .week, .month:
       return isWeekTimelineInspectorVisible ? gap : 0
     }
-  }
-
-  var shellAnimation: Animation {
-    return .spring(duration: 0.28, bounce: 0)
   }
 
   var timelineModeSwitchAnimation: Animation {

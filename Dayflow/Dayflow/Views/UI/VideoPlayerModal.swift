@@ -396,7 +396,6 @@ struct VideoExpansionOverlay: View {
   private func togglePlayback() {
     viewModel.togglePlayPause()
   }
-
 }
 
 struct ScaleButtonStyle: ButtonStyle {
@@ -463,7 +462,6 @@ class VideoPlayerViewModel: ObservableObject {
   @Published var currentSegment: VideoSegment?
   @Published var segments: [VideoSegment] = []
   @Published var isDragging: Bool = false
-  @Published var hoverTime: Double? = nil
   @Published var timelineOffset: CGFloat = 0
   @Published var videoAspect: CGFloat = 16.0 / 9.0
 
@@ -864,7 +862,6 @@ struct VideoPlayerModal: View {
       }
     }
   }
-
 }
 
 extension VideoPlayerModal {

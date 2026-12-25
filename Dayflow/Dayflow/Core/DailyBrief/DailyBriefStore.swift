@@ -23,12 +23,6 @@ final class DailyBriefStore: ObservableObject {
 
   // MARK: - Access
 
-  /// PostHog kill switch. The brief runs unless this flag comes back explicitly
-  /// false, so a missing flag, flags that haven't loaded yet, or analytics being
-  /// off all leave it on. To turn it off, keep the flag active and set its rollout
-  /// to 0%; disabling or deleting the flag makes it nil, which leaves the brief on.
-  static let killSwitchFlagKey = "daily-brief-enabled"
-
   /// PostHog A/B test on the page's layout. When this flag is on, "Related to your
   /// interests" and "Latest in your industry" are shown above the task stack instead
   /// of below it. A missing flag, flags that haven't loaded yet, or analytics being

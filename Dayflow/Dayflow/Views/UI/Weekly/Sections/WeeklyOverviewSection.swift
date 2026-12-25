@@ -11,18 +11,11 @@ struct WeeklyOverviewSection: View {
     static let borderColor = WeeklyPalette.cardBorder
     @MainActor static var topCardBackground: Color { WeeklyPalette.cardFill }
     static let footerBackground = WeeklyPalette.footer
-    static let bodyTextColor = WeeklyPalette.text
-    static let secondaryTextColor = WeeklyPalette.secondaryText
-    static let chartRowFill = WeeklyPalette.rowFill
-    static let chartRowBorder = WeeklyPalette.rowBorder
-    static let accentUnderline = Color(hex: "F0A54D")
     static let summaryDividerX: CGFloat = 295
 
     static let topPadding = EdgeInsets(top: 32, leading: 40, bottom: 32, trailing: 40)
     static let headerSpacing: CGFloat = 32
     static let chartSpacing: CGFloat = 28
-    static let chartLabelGap: CGFloat = 8
-    static let chartRowsSpacing: CGFloat = 2
     static let axisSpacing: CGFloat = 8
     static let rowHeight: CGFloat = 18
     static let segmentHeight: CGFloat = 12

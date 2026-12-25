@@ -111,9 +111,6 @@ struct MainView: View {
 
   let rateSummaryFooterHeight: CGFloat = 28
   let weeklyHoursFadeDistance: CGFloat = 12
-  var rateSummaryFooterInset: CGFloat {
-    selectedActivity == nil ? 0 : rateSummaryFooterHeight
-  }
   let iso8601Formatter: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

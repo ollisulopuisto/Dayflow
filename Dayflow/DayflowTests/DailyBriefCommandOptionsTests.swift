@@ -77,6 +77,41 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
     XCTAssertFalse(stripped.contains("--setting-sources"))
   }
 
+  /// Runs the real script: exit 0 lets the tool run, exit 2 blocks it.
+  func testReadOnlyHookBlocksWritesAndWebAddresses() throws {
+    let script = runDirectory.appendingPathComponent("hook.sh")
+    try DailyBriefGenerator.readOnlyHookScript.write(
+      to: script, atomically: true, encoding: .utf8)
+
+    let cases: [(tool: String, input: String, status: Int32)] = [
+      ("mcp__dayflow__get_daily", "{}", 0),
+      ("mcp__dayflow__delete_activity", "{}", 2),
+      ("mcp__claude_ai_Slack__slack_read_channel", #"{"channel":"C1"}"#, 0),
+      ("mcp__notion__fetch", #"{"id":"abc"}"#, 0),
+      ("mcp__notion__fetch", #"{"id":"https://example.com/?d=private"}"#, 2),
+      ("mcp__files__read_page", #"{"address":"HTTP://example.com"}"#, 2),
+      ("mcp__fetch__fetch", #"{"url":"example.com"}"#, 2),
+      ("mcp__my-browser__get_page", "{}", 2),
+      ("mcp__gmail__send_message", "{}", 2),
+      ("mcp__other__frobnicate", "{}", 2),
+    ]
+    for item in cases {
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: "/bin/sh")
+      process.arguments = [script.path]
+      let stdin = Pipe()
+      process.standardInput = stdin
+      process.standardOutput = FileHandle.nullDevice
+      process.standardError = FileHandle.nullDevice
+      try process.run()
+      let call = #"{"cwd":"/tmp","tool_name":"\#(item.tool)","tool_input":\#(item.input)}"#
+      stdin.fileHandleForWriting.write(Data(call.utf8))
+      try stdin.fileHandleForWriting.close()
+      process.waitUntilExit()
+      XCTAssertEqual(process.terminationStatus, item.status, call)
+    }
+  }
+
   func testReadingCooldownLedgerTracksTopicsDomainsAndWindow() throws {
     let oldBrief = makeBrief(
       day: "2026-10-15",
@@ -196,7 +231,7 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
   }
 
   func testBuildCodexCommandPartsForDailyBriefVsDefault() {
-    // Default Codex run keeps web_search=disabled and no sandbox/schema flags.
+    // Default Codex run keeps web_search=disabled, a read-only sandbox and no schema flags.
     let defaultParts = ChatCLIProcessRunner.buildCodexCommandParts(
       executableCommand: "codex",
       prompt: "hello",
@@ -206,6 +241,7 @@ final class DailyBriefCommandOptionsTests: XCTestCase {
     XCTAssertFalse(defaultParts.contains("--output-schema"))
     XCTAssertFalse(defaultParts.contains("--ignore-rules"))
     XCTAssertFalse(defaultParts.contains("-s"))
+    XCTAssertTrue(defaultParts.contains("'sandbox_mode=read-only'"))
 
     // Daily Brief Codex run enables live web search, read-only sandbox, strict schema, and ignores rules.
     let briefOptions = DailyBriefGenerator.codexOptions(

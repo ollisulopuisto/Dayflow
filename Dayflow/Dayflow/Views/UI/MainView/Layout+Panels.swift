@@ -26,11 +26,6 @@ enum TimelineNavigationLayout {
   static let calendarGap: CGFloat = 4
 }
 
-enum LogoPosition {
-  static let logoSize: CGFloat = 48
-  static let logoVerticalOffset: CGFloat = 8
-}
-
 extension MainView {
   var contentStack: some View {
     // Two-column layout: left logo + sidebar; right white panel with header, filters, timeline
@@ -80,7 +75,6 @@ extension MainView {
           timelinePanel(geo: geo)
         }
       }
-
     }
     .padding(0)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

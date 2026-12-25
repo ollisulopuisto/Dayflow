@@ -369,6 +369,12 @@ struct ChatCLIProcessRunner {
       .contains(flag)
   }
 
+  /// Dayflow only ever asks Codex to read. Without this an older Codex takes the sandbox from the
+  /// user's own config, which may allow writing. `codex exec resume` has no `-s`, so it's a `-c`.
+  private static let codexReadOnlySandbox = [
+    "-c", LoginShellRunner.shellEscape("sandbox_mode=read-only"),
+  ]
+
   /// Builds `codex exec` arguments for a non-streaming run. Pure function so tests can inspect
   /// flags directly without spawning a subprocess.
   static func buildCodexCommandParts(
@@ -409,6 +415,8 @@ struct ChatCLIProcessRunner {
     }
     if let sandbox = options?.sandbox, !sandbox.isEmpty {
       cmdParts.append(contentsOf: ["-s", LoginShellRunner.shellEscape(sandbox)])
+    } else {
+      cmdParts.append(contentsOf: codexReadOnlySandbox)
     }
     if let schemaPath = options?.outputSchemaPath, !schemaPath.isEmpty, supportsOutputSchema {
       cmdParts.append(contentsOf: ["--output-schema", LoginShellRunner.shellEscape(schemaPath)])
@@ -631,31 +639,6 @@ struct ChatCLIProcessRunner {
     return URL(fileURLWithPath: String(stderr[range])).standardizedFileURL
   }
 
-  func isProjectScopedCodexConfig(_ configURL: URL, workingDirectory: URL) -> Bool {
-    let targetPath = configURL.standardizedFileURL.path
-    var currentDirectory = workingDirectory.standardizedFileURL
-
-    while true {
-      let candidatePath =
-        currentDirectory
-        .appendingPathComponent(".codex", isDirectory: true)
-        .appendingPathComponent("config.toml")
-        .standardizedFileURL
-        .path
-      if candidatePath == targetPath {
-        return true
-      }
-
-      let parent = currentDirectory.deletingLastPathComponent().standardizedFileURL
-      if parent.path == currentDirectory.path {
-        break
-      }
-      currentDirectory = parent
-    }
-
-    return false
-  }
-
   func makeCodexFallbackContext(
     fromInvalidTransportStderr stderr: String,
     workingDirectory: URL,
@@ -808,10 +791,9 @@ struct ChatCLIProcessRunner {
     switch tool {
     case .codex:
       // Streaming runs are saved as Codex sessions because callers resume them (chat, card
-      // corrections, Flow). Codex keeps every saved session in ~/.codex/sessions forever,
-      // attached images included, so a caller whose session holds screenshots must delete
-      // it with CodexSessionCleanup once nothing will resume it, as Flow does when it stops.
-      // One-off runs go through `run`, which doesn't save them at all (see `--ephemeral`).
+      // corrections). Codex keeps every saved session in ~/.codex/sessions forever, attached
+      // images included, so never attach screenshots here. One-off runs go through `run`,
+      // which doesn't save them at all (see `--ephemeral`).
       if let sessionId = sessionId {
         cmdParts.append(contentsOf: [
           "exec", "resume", LoginShellRunner.shellEscape(sessionId), "--skip-git-repo-check", "--json",
@@ -823,6 +805,7 @@ struct ChatCLIProcessRunner {
       if let effort = reasoningEffort {
         cmdParts.append(contentsOf: ["-c", LoginShellRunner.shellEscape("model_reasoning_effort=\(effort)")])
       }
+      cmdParts.append(contentsOf: Self.codexReadOnlySandbox)
       for override in codexConfigOverrides {
         cmdParts.append(contentsOf: ["-c", LoginShellRunner.shellEscape(override)])
       }

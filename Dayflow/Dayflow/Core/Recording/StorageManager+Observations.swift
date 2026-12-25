@@ -116,9 +116,8 @@ extension StorageManager {
               INSERT INTO llm_calls (
                   batch_id, call_group_id, attempt, provider, model, operation,
                   status, latency_ms, http_status, request_method, request_url,
-                  request_headers, request_body, response_headers, response_body,
                   error_domain, error_code, error_message
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
         arguments: [
           rec.batchId,
@@ -132,10 +131,6 @@ extension StorageManager {
           rec.httpStatus,
           rec.requestMethod,
           rec.requestURL,
-          rec.requestHeadersJSON,
-          rec.requestBody,
-          rec.responseHeadersJSON,
-          rec.responseBody,
           rec.errorDomain,
           rec.errorCode,
           rec.errorMessage,
@@ -166,25 +161,4 @@ extension StorageManager {
       }
     }) ?? []
   }
-
-  func getTimestampsForVideoFiles(paths: [String]) -> [String: (startTs: Int, endTs: Int)] {
-    guard !paths.isEmpty else { return [:] }
-    var out: [String: (Int, Int)] = [:]
-    let placeholders = Array(repeating: "?", count: paths.count).joined(separator: ",")
-    let sql =
-      "SELECT file_url, start_ts, end_ts FROM chunks WHERE file_url IN (\(placeholders)) AND (is_deleted = 0 OR is_deleted IS NULL)"
-    try? db.read { db in
-      let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(paths))
-      for row in rows {
-        if let path: String = row["file_url"],
-          let start: Int = row["start_ts"],
-          let end: Int = row["end_ts"]
-        {
-          out[path] = (start, end)
-        }
-      }
-    }
-    return out
-  }
-
 }

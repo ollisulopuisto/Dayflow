@@ -8,6 +8,7 @@
 //  the user explicitly taps "Allow" or "Don't Allow".
  //
 
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -24,6 +25,13 @@ final class NetworkAccessCoordinator: ObservableObject {
   /// Minimum access scope needed for the pending request.
   @Published private(set) var pendingScope: NetworkAccessScope = .anyNetwork
 
+  /// Brings the app forward so a request made in the background, such as analysing a batch,
+  /// doesn't wait on an alarm nobody can see. Tests replace it with a no-op.
+  var presentHost: @MainActor () -> Void = {
+    NSApp.activate(ignoringOtherApps: true)
+    MainWindowController.shared.showMainWindow()
+  }
+
   private var continuations: [CheckedContinuation<Bool, Never>] = []
 
   private init() {}
@@ -36,6 +44,7 @@ final class NetworkAccessCoordinator: ObservableObject {
       pendingURL = url
       pendingScope = requiredScope
       isShowingModal = true
+      presentHost()
     } else if requiredScope.rank > pendingScope.rank {
       pendingURL = url
       pendingScope = requiredScope

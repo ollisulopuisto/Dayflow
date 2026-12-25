@@ -285,10 +285,6 @@ struct TimelineReviewSummaryCard: View {
     return Self.timeFormatter.string(from: last)
   }
 
-  private var reviewCountText: String {
-    String(localized: "\(cardsToReviewCount) cards")
-  }
-
   private static let timeFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.timeStyle = .short

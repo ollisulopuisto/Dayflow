@@ -124,6 +124,37 @@ class UpstreamMergeContractTests(unittest.TestCase):
             for action in re.findall(r'uses:\s*(\S+)', path.read_text()):
                 self.assertRegex(action, r'@[0-9a-f]{40}$', f'{path.name}: pin {action} to a commit')
         self.assertNotIn('contents: write', (workflows / 'build-macos.yml').read_text())
+        rebuild = (workflows / 'upstream-rebuild.yml').read_text()
+        build_job, publish_job = rebuild.split('\n  publish:\n')
+        self.assertIn('xcodebuild', build_job)
+        self.assertNotIn('contents: write', build_job)
+        self.assertNotIn('xcodebuild', publish_job)
+        # Pictures and icons named by a model must not load by themselves.
+        for path in app.rglob('*.swift'):
+            source = path.read_text()
+            views = len(re.findall(r'^\s*Markdown\(', source, re.MULTILINE))
+            for provider in ('.markdownImageProvider(', '.markdownInlineImageProvider('):
+                self.assertEqual(source.count(provider), views, f'{path.name}: {provider}')
+        icons = (app / 'Core/Net/FaviconService.swift').read_text()
+        self.assertNotIn('/favicon.ico', icons)
+
+    def test_flow_media_stays_out(self):
+        """The fork has no Flow, and its videos and pictures added 60 MB to every download."""
+        app = ROOT / 'Dayflow/Dayflow'
+        media = [path for path in [*app.glob('Videos/*'), *app.glob('Assets.xcassets/**/*.imageset')]
+                 if re.match(r'flow', path.name, re.IGNORECASE)]
+        self.assertEqual([path.name for path in media], [])
+
+    def test_every_named_image_exists(self):
+        """A missing picture draws nothing and only logs a warning, so nobody would notice."""
+        app = ROOT / 'Dayflow/Dayflow'
+        available = {path.stem for path in app.glob('Assets.xcassets/**/*.imageset')}
+        missing = []
+        for path in app.rglob('*.swift'):
+            for name in re.findall(r'\b(?:Image\(|NSImage\(named: )"([\w-]+)"', path.read_text()):
+                if name not in available:
+                    missing.append(f'{path.relative_to(ROOT)}: {name}')
+        self.assertEqual(missing, [])
 
     def test_no_unresolved_conflicts(self):
         result = subprocess.run(['git', 'diff', '--check', 'HEAD'], cwd=ROOT, capture_output=True, text=True)
