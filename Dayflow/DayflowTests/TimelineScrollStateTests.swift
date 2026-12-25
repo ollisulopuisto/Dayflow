@@ -1,27 +1,94 @@
+import Combine
+import SwiftUI
 import XCTest
 
 @testable import Dayflow
 
 final class TimelineScrollStateTests: XCTestCase {
-  private let footer = CGRect(x: 0, y: 500, width: 200, height: 20)
+  func testTheFooterLabelIsToldOnlyWhenItsCoverChanges() {
+    let cover = TimelineFooterCover()
+    var changes = 0
+    let watcher = cover.objectWillChange.sink { changes += 1 }
+    defer { watcher.cancel() }
 
-  func testFooterStaysOpaqueWhenNoLabelTouchesIt() {
-    let labels = [CGRect(x: 0, y: 100, width: 40, height: 14), CGRect(x: 0, y: 300, width: 40, height: 14)]
-    XCTAssertEqual(MainView.weeklyHoursFadeLevel(labelFrames: labels, hoursFrame: footer, fadeDistance: 12), 1)
+    // What a scroll sends, frame by frame: a gap, a card, the next gap.
+    for covered in [false, false, true, true, true, false, false] { cover.update(covered) }
+
+    XCTAssertEqual(changes, 2)
+    XCTAssertFalse(cover.isCovered)
   }
 
-  func testFooterFadesWithTheOverlapInFivePercentSteps() {
-    // 6pt of a 12pt fade distance overlaps, so the footer is half visible.
-    let labels = [CGRect(x: 0, y: 494, width: 40, height: 12)]
-    XCTAssertEqual(MainView.weeklyHoursFadeLevel(labelFrames: labels, hoursFrame: footer, fadeDistance: 12), 0.5)
-    // A one-point scroll that does not cross a 5% step gives the same level, so no state write.
-    let nudged = [CGRect(x: 0, y: 494.2, width: 40, height: 12)]
-    XCTAssertEqual(MainView.weeklyHoursFadeLevel(labelFrames: nudged, hoursFrame: footer, fadeDistance: 12), 0.5)
+  func testTheCardsAreToldOnlyWhenTheBucketChanges() {
+    let bucket = TimelineScrollBucket()
+    var changes = 0
+    let watcher = bucket.objectWillChange.sink { changes += 1 }
+    defer { watcher.cancel() }
+
+    // 900 points of scrolling in 10-point frames crosses three 300-point buckets.
+    for offset in stride(from: 0, through: 900, by: 10) {
+      bucket.move(to: TimelineCardWindow.bucket(layerMinY: CGFloat(-offset)))
+    }
+
+    XCTAssertEqual(changes, 3)
+    XCTAssertEqual(bucket.value, 3)
   }
 
-  func testFooterIsOpaqueBeforeItHasBeenMeasured() {
-    let labels = [CGRect(x: 0, y: 494, width: 40, height: 12)]
-    XCTAssertEqual(MainView.weeklyHoursFadeLevel(labelFrames: labels, hoursFrame: .zero, fadeDistance: 12), 1)
+  /// The point of both objects: the view that owns them is not evaluated again, only the part
+  /// that observes them.
+  @MainActor
+  func testScrollingLeavesTheSurroundingViewAlone() {
+    let bucket = TimelineScrollBucket()
+    let cover = TimelineFooterCover()
+    let log = EvaluationLog()
+    let host = NSHostingView(rootView: ScrollProbe(bucket: bucket, cover: cover, log: log))
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    defer { window.contentView = nil }
+    settle(host)
+    XCTAssertEqual(log.buckets.last, 0)
+    let outerBefore = log.outer
+
+    bucket.move(to: 2)
+    cover.update(true)
+    settle(host)
+
+    XCTAssertEqual(log.buckets.last, 2)
+    XCTAssertEqual(log.outer, outerBefore)
+  }
+
+  @MainActor
+  private func settle(_ host: NSView) {
+    host.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    host.layoutSubtreeIfNeeded()
+  }
+}
+
+private final class EvaluationLog {
+  private(set) var outer = 0
+  private(set) var buckets: [Int] = []
+
+  func countOuter() { outer += 1 }
+  func record(bucket: Int) { buckets.append(bucket) }
+}
+
+private struct ScrollProbe: View {
+  @State var bucket: TimelineScrollBucket
+  @State var cover: TimelineFooterCover
+  let log: EvaluationLog
+
+  var body: some View {
+    let _ = log.countOuter()
+    VStack {
+      TimelineScrollWindow(bucket: bucket) { value in
+        let _ = log.record(bucket: value)
+        Text(verbatim: "\(value)")
+      }
+      Text(verbatim: "label").modifier(HiddenUnderCards(cover: cover))
+    }
   }
 }
 

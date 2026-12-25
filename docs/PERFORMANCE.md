@@ -40,12 +40,17 @@ Background: vImage resample, JPEG encode, `_convertJSONString`.
 5. C: PauseManager sends `objectWillChange` at 1 Hz while paused, which redraws MainView.
 
 ## Timeline scrolling (code audit, not yet measured)
-1. C, mostly fixed: the preference callbacks still fire every scroll frame (the frames are measured
-   in the outer "TimelinePane" space), but they write into plain reference boxes (`TimelineFrameBox`),
-   and the only @State they touch (`weeklyHoursFadeOpacityLevel`, `weeklyHoursIntersectsCard`) is
-   assigned only when its value changes (the fade level is rounded to 5 % steps). What is left is
-   the per-frame callback work itself. The 24 hour-label GeometryReaders are replaced by one reader on
-   the time column (label frames derived in `TimelineTimeLabelGeometry`). The footer loop (Day) now compares vertical spans only; it was never expensive (tens of cards). Needs an Animation Hitches trace to know if it matters.
+1. C, fixed but not measured: scrolling no longer re-evaluates MainView or a whole grid. The cards
+   layer's frame still reports every scroll frame (it is measured in the outer "TimelinePane" space)
+   and lands in a plain reference box. Two small objects carry what the views need, and both publish
+   only on a change: `TimelineFooterCover` (is a card under the "hours tracked" label) is observed by
+   that label alone, and `TimelineScrollBucket` (which 300 pt band is visible) by the
+   `TimelineScrollWindow` around the cards alone. Before, the first was MainView `@State` and flipped
+   about twice per card gap; the second re-ran the grid body, hour labels and card signatures included.
+   The footer's fade under the hour labels is gone: the label starts at x = 138 (24 padding + 104
+   button + 10 spacing) and the hour column ends at 75 (Day) or 63 (Week), so they never met.
+   To confirm on a Mac: `Self._printChanges()` in `MainView.body` stays silent while scrolling, and an
+   Animation Hitches trace.
 2. C: Per-card cost in body: category lookup, favicon pattern matching, and an InnerGlow blur pass per card (now vector strokes, `CardEdgeGlow`)
    (CanvasActivityCard.swift:190-242, DayflowTheme.swift:712).
 3. C: Cards are not lazy and the stagger animation is uncapped. The Day↔Hour switch renders two scaled timelines.
@@ -54,7 +59,7 @@ Background: vImage resample, JPEG encode, `_convertJSONString`.
 ## State
 - Cherry-picked a89a7640 (Release type-check timeout in FlowSessionTimeline.swift) so Release builds.
 - Fixed: startup items 1, 2, 3 and 6 (5 benefits from 3), idle items 1, 2, 3 (timers while hidden) and 4 (breadcrumbs). See CHANGELOG.md.
-- Open: startup 4, 7, 8; idle 5; Timeline scrolling items 2-4 and the remainder of 1 (not yet measured with Animation Hitches).
+- Open: startup 4, 7, 8; idle 5; Timeline scrolling items 2-4, and measuring item 1 with Animation Hitches.
 - Timeline scrolling items 2 and 3 are partly done already: the category style lookup is built once per render and the
   entrance stagger is capped (`TimelineReloadGate.entranceDelay`). Cards are still a ZStack of offset views, but only those near the viewport are built (`TimelineCardWindow`).
   Windowing them needs the scroll offset, which is itself a per-frame cost, so measure first.

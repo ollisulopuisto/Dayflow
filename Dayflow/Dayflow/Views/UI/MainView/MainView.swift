@@ -95,12 +95,7 @@ struct MainView: View {
   @State var reviewSummaryRefreshToken: Int = 0
   @StateObject var retryCoordinator = RetryCoordinator()
   @State var weeklyHoursFrame: CGRect = .zero
-  /// Latest hour-label frames. Kept in a reference box, not SwiftUI state, because they change
-  /// on every scroll frame and would otherwise re-render the whole shell.
-  @State var timelineTimeLabelFramesBox = TimelineFramesBox()
-  /// The footer's fade level in 5% steps, written only when it changes.
-  @State var weeklyHoursFadeOpacityLevel: Double = 1
-  @State var weeklyHoursIntersectsCard: Bool = false
+  @State var weeklyHoursCover = TimelineFooterCover()
   @State var timelineFailureToastPayload: TimelineFailureToastPayload?
   @State var showScreenRecordingPermissionNotice = false
   @State var didDismissScreenRecordingPermissionNoticeThisSession = false
@@ -110,7 +105,6 @@ struct MainView: View {
   @Binding var goalFlowPresentation: DayGoalFlowPresentation?
 
   let rateSummaryFooterHeight: CGFloat = 28
-  let weeklyHoursFadeDistance: CGFloat = 12
   let iso8601Formatter: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -161,11 +155,6 @@ struct MainView: View {
       ])
     return true
   }
-}
-
-/// Holds frames that are read on demand but must not trigger re-renders when they change.
-final class TimelineFramesBox {
-  var frames: [CGRect] = []
 }
 
 /// A single frame that is read on demand but must not trigger re-renders when it changes.

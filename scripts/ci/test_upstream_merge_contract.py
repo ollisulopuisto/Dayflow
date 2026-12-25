@@ -54,9 +54,12 @@ class UpstreamMergeContractTests(unittest.TestCase):
             source = (ROOT / path).read_text()
             self.assertIn('TimelineCardWindow', source, path)
             self.assertIn('TimelineSearch', source, path)
+            self.assertIn('TimelineScrollWindow', source, path)
+            self.assertIn('weeklyHoursCover', source, path)
         types = (ROOT / 'Dayflow/Dayflow/Views/UI/CanvasTimelineTypes.swift').read_text()
         self.assertIn('enum TimelineCardWindow', types)
-        self.assertIn('enum TimelineTimeLabelGeometry', types)
+        self.assertIn('struct TimelineScrollWindow', types)
+        self.assertIn('final class TimelineFooterCover', types)
 
     def test_reveal_mask_uses_fractional_gradient_stops(self):
         source = (ROOT / 'Dayflow/Dayflow/Views/UI/DailyBrief/Docket/DocketEffects.swift').read_text()
