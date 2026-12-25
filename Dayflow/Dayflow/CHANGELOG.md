@@ -36,6 +36,8 @@
 - Workflows pin GitHub's actions to exact commits, and the test build can no longer write to the repository.
 
 ### Fixed
+- Scrolling the timeline redraws only the cards coming into view and the hours label. It used to redraw the header, the side panel and the whole grid each time a card passed the label at the bottom.
+- Cards that slide under a still pointer in Day no longer flash their highlight; it waits 0.12 seconds, as in Week.
 - Finding a recording's screenshots uses a database index instead of reading every row, and cleaning up recordings no longer loads one path per screenshot.
 - Splitting one activity into several cards no longer counts as missing time. The check rejected correct splits, cards ending up to three minutes early and splits across midnight, so Codex, Gemini and OpenAI-compatible providers were asked again or failed for nothing.
 - The first-use consent prompt names OpenRouter, Requesty and SiliconFlow for the addresses their presets use, instead of "your OpenAI-compatible endpoint".

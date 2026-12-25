@@ -100,7 +100,7 @@ struct WeekTimelineGridView: View {
   // space; the grid compares against this to hide the label when it'd sit
   // over a card. Defaults to .zero so Xcode previews don't need to wire it.
   var weeklyHoursFrame: CGRect = .zero
-  var weeklyHoursIntersectsCard: Binding<Bool> = .constant(false)
+  var weeklyHoursCover = TimelineFooterCover()
   var hideCardsForModeSwitch = false
   // Categories turned off in the chip row; their cards render dimmed.
   var mutedCategoryKeys: Set<String> = []
@@ -120,8 +120,8 @@ struct WeekTimelineGridView: View {
   /// Changes on every scroll frame and is only read when checking the footer overlap,
   /// so it lives outside SwiftUI state.
   @State private var cardsLayerFrameBox = TimelineFrameBox()
-  /// Scroll position in `TimelineCardWindow` buckets; cards far outside the viewport are not built.
-  @State private var scrollBucket = 0
+  /// Cards far outside the viewport are not built.
+  @State private var scrollBucket = TimelineScrollBucket()
   @State private var scrollPosition = WeekScrollPosition()
   private var cardsLayerFrame: CGRect { cardsLayerFrameBox.frame }
   @State private var refreshTimer: Timer?
@@ -249,9 +249,9 @@ struct WeekTimelineGridView: View {
       loadTask = nil
       pendingHoverWorkItem?.cancel()
       pendingHoverWorkItem = nil
-      if weeklyHoursIntersectsCard.wrappedValue {
-        weeklyHoursIntersectsCard.wrappedValue = false
-      }
+      // Cleared too, so an update still waiting its turn can't hide the label for the next mode.
+      cardsLayerFrameBox.frame = .zero
+      weeklyHoursCover.update(false)
     }
     .onChange(of: selectedDate) { oldDate, newDate in
       let oldWeek = TimelineWeekRange.containing(oldDate)
@@ -290,7 +290,8 @@ struct WeekTimelineGridView: View {
     }
     .onPreferenceChange(WeekCardsLayerFramePreferenceKey.self) { frame in
       cardsLayerFrameBox.frame = frame
-      updateWeeklyHoursIntersection()
+      // Deferred: this runs mid-layout, and the label must not be told to change there.
+      DispatchQueue.main.async { updateWeeklyHoursIntersection() }
       scrollPosition.cardsLayerTopInPane = frame.minY
       scheduleScrollBucketUpdate()
     }
@@ -317,7 +318,7 @@ struct WeekTimelineGridView: View {
     let offset = TimelineCardWindow.weekScrollOffset(
       cardsLayerTopInPane: cardsLayerTop, viewportTopInPane: viewportTop)
     let bucket = TimelineCardWindow.bucket(layerMinY: -offset)
-    guard bucket != scrollBucket else { return }
+    guard bucket != scrollBucket.value else { return }
     scrollPosition.updateScheduled = true
     DispatchQueue.main.async {
       scrollPosition.updateScheduled = false
@@ -327,8 +328,7 @@ struct WeekTimelineGridView: View {
       else { return }
       let latestOffset = TimelineCardWindow.weekScrollOffset(
         cardsLayerTopInPane: latestCardsLayerTop, viewportTopInPane: latestViewportTop)
-      let latestBucket = TimelineCardWindow.bucket(layerMinY: -latestOffset)
-      if latestBucket != scrollBucket { scrollBucket = latestBucket }
+      scrollBucket.move(to: TimelineCardWindow.bucket(layerMinY: -latestOffset))
     }
   }
 
@@ -460,28 +460,16 @@ struct WeekTimelineGridView: View {
       }
     }
     .frame(width: WeekTimelineConfig.timeColumnWidth)
-    .background(
-      GeometryReader { proxy in
-        Color.clear.preference(
-          key: TimelineTimeLabelFramesPreferenceKey.self,
-          value: TimelineTimeLabelGeometry.frames(
-            column: proxy.frame(in: .named("TimelinePane")),
-            count: WeekTimelineConfig.endHour - WeekTimelineConfig.startHour,
-            hourHeight: WeekTimelineConfig.hourHeight,
-            labelHeight: 9 * 1.25 + 2,
-            yOffset: -7)
-        )
-      }
-    )
   }
 
-  private func cardsLayer(dayWidth: CGFloat, viewportHeight: CGFloat) -> some View {
+  /// The cards near the viewport, in the given `TimelineCardWindow` bucket.
+  private func cards(dayWidth: CGFloat, viewportHeight: CGFloat, bucket: Int) -> some View {
     let cardWidth = weekCardWidth(for: dayWidth)
     // Built once per render: hover re-evaluates every card, and each lookup used to
     // search the categories and parse a hex colour per card.
     let paletteFor = paletteLookup()
     let cardWindow = TimelineCardWindow.range(
-      bucket: scrollBucket,
+      bucket: bucket,
       viewportHeight: viewportHeight,
       overscan: 100)
     let searchMatches = TimelineSearch.matchingIDs(
@@ -542,6 +530,12 @@ struct WeekTimelineGridView: View {
         .position(x: cardXPosition, y: item.yPosition + cardEffectiveHeight / 2)
         .animation(isHov ? hoverAnimation : collapseAnimation, value: hoveredCardID)
       }
+    }
+  }
+
+  private func cardsLayer(dayWidth: CGFloat, viewportHeight: CGFloat) -> some View {
+    TimelineScrollWindow(bucket: scrollBucket) { bucket in
+      cards(dayWidth: dayWidth, viewportHeight: viewportHeight, bucket: bucket)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(
@@ -791,9 +785,7 @@ struct WeekTimelineGridView: View {
       cardsLayerFrame != .zero,
       weeklyHoursFrame.intersects(cardsLayerFrame)
     else {
-      if weeklyHoursIntersectsCard.wrappedValue {
-        weeklyHoursIntersectsCard.wrappedValue = false
-      }
+      weeklyHoursCover.update(false)
       return
     }
 
@@ -828,10 +820,7 @@ struct WeekTimelineGridView: View {
       intersectsStatusCard = false
     }
 
-    let intersects = intersectsTimelineCard || intersectsStatusCard
-    if weeklyHoursIntersectsCard.wrappedValue != intersects {
-      weeklyHoursIntersectsCard.wrappedValue = intersects
-    }
+    weeklyHoursCover.update(intersectsTimelineCard || intersectsStatusCard)
   }
 
   private func startRefreshTimer() {

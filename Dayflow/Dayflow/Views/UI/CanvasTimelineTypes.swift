@@ -115,24 +115,49 @@ enum TimelineFooterOverlap {
   }
 }
 
-/// Hour label frames derived from the one measured time column, so a scroll frame reports
-/// a single frame instead of one per label.
-enum TimelineTimeLabelGeometry {
-  static func frames(
-    column: CGRect, count: Int, hourHeight: CGFloat, labelHeight: CGFloat, yOffset: CGFloat
-  ) -> [CGRect] {
-    (0..<count).map { index in
-      CGRect(
-        x: column.minX, y: column.minY + CGFloat(index) * hourHeight + yOffset,
-        width: column.width, height: labelHeight)
-    }
+/// The scroll position in `TimelineCardWindow` buckets.
+///
+/// A grid keeps this in `@State`, which holds the object without observing it. Only the
+/// `TimelineScrollWindow` around the cards observes it, so scrolling rebuilds the cards near the
+/// viewport and not the hour labels, grid lines and headers around them.
+final class TimelineScrollBucket: ObservableObject {
+  @Published private(set) var value = 0
+
+  func move(to bucket: Int) {
+    if bucket != value { value = bucket }
   }
 }
 
-struct TimelineTimeLabelFramesPreferenceKey: PreferenceKey {
-  static var defaultValue: [CGRect] = []
+struct TimelineScrollWindow<Content: View>: View {
+  @ObservedObject private var bucket: TimelineScrollBucket
+  private let content: (Int) -> Content
 
-  static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
-    value.append(contentsOf: nextValue())
+  init(bucket: TimelineScrollBucket, @ViewBuilder content: @escaping (Int) -> Content) {
+    _bucket = ObservedObject(wrappedValue: bucket)
+    self.content = content
+  }
+
+  var body: some View {
+    content(bucket.value)
+  }
+}
+
+/// Whether a card is under the "hours tracked" label in the footer.
+///
+/// It flips each time a card or a gap scrolls past the label. `MainView` owns it but must not
+/// observe it, or every flip re-evaluates the whole window; `HiddenUnderCards` observes it.
+final class TimelineFooterCover: ObservableObject {
+  @Published private(set) var isCovered = false
+
+  func update(_ covered: Bool) {
+    if covered != isCovered { isCovered = covered }
+  }
+}
+
+struct HiddenUnderCards: ViewModifier {
+  @ObservedObject var cover: TimelineFooterCover
+
+  func body(content: Content) -> some View {
+    content.opacity(cover.isCovered ? 0 : 1)
   }
 }
