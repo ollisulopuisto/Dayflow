@@ -18,7 +18,7 @@ enum AppVersion {
 }
 
 /// Makes Sparkle's windows show the build number too, "You're up to date!" included.
-/// Swift imports both methods without the word "Display" that their Objective-C names have.
+/// Swift imports the first method without the word "Display" that its Objective-C name has.
 final class BuildVersionDisplay: NSObject, SUVersionDisplay {
   func formatUpdateVersion(
     fromUpdate update: SUAppcastItem,
@@ -31,7 +31,7 @@ final class BuildVersionDisplay: NSObject, SUVersionDisplay {
     return AppVersion.text(version: update.displayVersionString, build: update.versionString)
   }
 
-  func formatBundleVersion(
+  func formatBundleDisplayVersion(
     _ bundleDisplayVersion: String,
     withBundleVersion bundleVersion: String,
     matchingUpdate: SUAppcastItem?

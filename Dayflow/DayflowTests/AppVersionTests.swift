@@ -24,7 +24,7 @@ final class AppVersionTests: XCTestCase {
         to: NSSelectorFromString(
           "formatBundleDisplayVersion:withBundleVersion:matchingUpdate:")))
     XCTAssertEqual(
-      display.formatBundleVersion(
+      display.formatBundleDisplayVersion(
         "2.9.9", withBundleVersion: "182.69.1", matchingUpdate: nil),
       "2.9.9 (182.69.1)")
   }
