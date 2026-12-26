@@ -322,11 +322,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     if isInitialLaunchSuppressed {
       return false
     }
-    applySavedDockIconPreference()
-    if !flag {
-      MainWindowController.shared.showMainWindow()
-    }
-    WindowActivationPolicy.apply(.windowInFront)
+    // Never drop to accessory mode here, even with the Dock icon off: that removes the icon that
+    // was just clicked and takes the window down with it. The policy goes back on window close.
+    // Asked for even when a window counts as visible: it can be minimized or on another Space.
+    MainWindowController.shared.showMainWindow()
     NSApp.activate(ignoringOtherApps: true)
     return false
   }

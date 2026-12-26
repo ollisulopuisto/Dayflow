@@ -9,8 +9,12 @@ struct DayflowMenuCommands: Commands {
   @ObservedObject var appState: AppState
   @ObservedObject var pauseManager: PauseManager
   let updaterManager: UpdaterManager
+  @Environment(\.openWindow) private var openWindow
 
   var body: some Commands {
+    // Menus exist from launch, also when no window does; see MainWindowController.
+    let _ = MainWindowController.shared.register { openWindow(id: "main") }
+
     // MARK: App menu: About, Check for Updates…, Settings…, Hide, Quit.
 
     CommandGroup(after: .appInfo) {

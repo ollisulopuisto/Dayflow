@@ -37,6 +37,7 @@
 - Workflows pin GitHub's actions to exact commits, and the test build can no longer write to the repository.
 
 ### Fixed
+- With Show Dock icon off, clicking Dayflow in the Dock made the icon vanish and come back without opening the window. The click no longer hides the icon first, and the window can be opened even when Dayflow started without one, as after an update.
 - Scrolling the timeline redraws only the cards coming into view and the hours label. It used to redraw the header, the side panel and the whole grid each time a card passed the label at the bottom.
 - Cards that slide under a still pointer in Day no longer flash their highlight; it waits 0.12 seconds, as in Week.
 - Finding a recording's screenshots uses a database index instead of reading every row, and cleaning up recordings no longer loads one path per screenshot.
