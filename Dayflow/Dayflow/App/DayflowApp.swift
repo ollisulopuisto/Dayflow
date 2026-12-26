@@ -391,26 +391,31 @@ extension Notification.Name {
 final class MainWindowController {
   static let shared = MainWindowController()
 
-  private var openWindowAction: OpenWindowAction?
+  private var openWindow: (() -> Void)?
   private var hasPendingOpenRequest = false
 
-  func register(_ openWindowAction: OpenWindowAction) {
-    self.openWindowAction = openWindowAction
+  /// The menu commands register at launch and the window when it appears. The window alone is not
+  /// enough: a launch that opens no window would leave nothing able to open one.
+  func register(_ openWindow: @escaping () -> Void) {
+    self.openWindow = openWindow
 
-    if hasPendingOpenRequest {
-      hasPendingOpenRequest = false
-      openWindowAction(id: "main")
+    guard hasPendingOpenRequest else { return }
+    // Registration can run while SwiftUI is evaluating a view, where a window can't be opened.
+    DispatchQueue.main.async { [self] in
+      guard hasPendingOpenRequest else { return }
+      showMainWindow()
     }
   }
 
   func showMainWindow() {
-    guard let openWindowAction else {
+    guard let openWindow else {
       hasPendingOpenRequest = true
       return
     }
 
+    hasPendingOpenRequest = false
     WindowActivationPolicy.apply(.windowInFront)
-    openWindowAction(id: "main")
+    openWindow()
   }
 
   /// Releases decoder, thumbnail, web view, and database caches when the app is hidden or
@@ -468,7 +473,7 @@ private struct MainWindowRegistrationView: View {
     Color.clear
       .frame(width: 0, height: 0)
       .onAppear {
-        MainWindowController.shared.register(openWindow)
+        MainWindowController.shared.register { openWindow(id: "main") }
       }
   }
 }
