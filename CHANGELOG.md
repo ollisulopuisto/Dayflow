@@ -37,6 +37,7 @@
 - Workflows pin GitHub's actions to exact commits, and the test build can no longer write to the repository.
 
 ### Fixed
+- Choosing 1080p in Settings > Storage now sticks and is what gets recorded. The choice was saved as 720p and captures were capped at 720p, so the menu was back at 720p after a restart. Anyone who chose 1080p before has to choose it once more. The disk estimate below it was also six times too high.
 - With Show Dock icon off, clicking Dayflow in the Dock made the icon vanish and come back without opening the window. The click no longer hides the icon first, and the window can be opened even when Dayflow started without one, as after an update.
 - Scrolling the timeline redraws only the cards coming into view and the hours label. It used to redraw the header, the side panel and the whole grid each time a card passed the label at the bottom.
 - Cards that slide under a still pointer in Day no longer flash their highlight; it waits 0.12 seconds, as in Week.
