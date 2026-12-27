@@ -913,17 +913,9 @@ final class ScreenRecorder: NSObject, @unchecked Sendable {
   }
 
   private func scaledCaptureSize(for display: SCDisplay) -> (width: Int, height: Int) {
-    let targetHeight = min(Double(ScreenshotConfig.captureHeight), 720.0)
-    let aspectRatio = Double(display.width) / Double(display.height)
-    var width = Int(targetHeight * aspectRatio)
-    var height = Int(targetHeight)
-    if width > 1280 {
-      width = 1280
-      height = Int(1280.0 / aspectRatio)
-    }
-    if width % 2 != 0 { width += 1 }
-    if height % 2 != 0 { height += 1 }
-    return (width, height)
+    ScreenshotConfig.frameSize(
+      displayWidth: display.width, displayHeight: display.height,
+      targetHeight: ScreenshotConfig.captureHeight)
   }
 
   /// Runs on `q`. Every display refresh goes through here. Requests that arrive

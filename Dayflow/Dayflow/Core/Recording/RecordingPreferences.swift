@@ -31,18 +31,36 @@ enum ScreenshotConfig {
   static var captureHeight: Int {
     get {
       let stored = UserDefaults.standard.integer(forKey: captureHeightKey)
-      return heightOptions.contains(stored) ? min(stored, 720) : defaultHeight
+      return heightOptions.contains(stored) ? stored : defaultHeight
     }
     set {
-      UserDefaults.standard.set(min(newValue, 720), forKey: captureHeightKey)
+      UserDefaults.standard.set(newValue, forKey: captureHeightKey)
       postChange()
     }
+  }
+
+  /// Pixel size of a captured frame: the chosen height at the display's shape, made smaller when
+  /// the display is wider than 16:9 so an ultrawide costs no more than a 16:9 one. Always even.
+  static func frameSize(displayWidth: Int, displayHeight: Int, targetHeight: Int) -> (
+    width: Int, height: Int
+  ) {
+    let aspectRatio = Double(displayWidth) / Double(displayHeight)
+    let maxWidth = targetHeight * 16 / 9
+    var width = Int(Double(targetHeight) * aspectRatio)
+    var height = targetHeight
+    if width > maxWidth {
+      width = maxWidth
+      height = Int(Double(maxWidth) / aspectRatio)
+    }
+    if width % 2 != 0 { width += 1 }
+    if height % 2 != 0 { height += 1 }
+    return (width, height)
   }
 
   /// Rough disk cost per recorded hour, from measured HEVC output at a 10 s interval.
   static func estimatedBytesPerHour(height: Int, interval: TimeInterval) -> Int64 {
     let bytesAtTenSeconds: Double = height <= 720 ? 5_000_000 : 10_300_000
-    let framesRatio = defaultInterval / max(1, interval)
+    let framesRatio = 10 / max(1, interval)
     return Int64(bytesAtTenSeconds * framesRatio)
   }
 
